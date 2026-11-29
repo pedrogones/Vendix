@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Storage;
 
 class Product extends Model
 {
@@ -83,7 +84,9 @@ class Product extends Model
             return null;
         }
 
-        return asset('storage/'.$this->path);
+        return tenancy()->initialized
+            ? Storage::disk('public')->url((string) $this->path)
+            : asset('storage/'.$this->path);
     }
 
     public function isLowStock(): bool

@@ -3,26 +3,44 @@
 use App\Http\Controllers\ChatbotController;
 use App\Http\Controllers\ClientAuthController;
 use App\Http\Controllers\OrderStatusController;
+use App\Http\Controllers\Portal\HomeController;
+use App\Http\Controllers\PublicStoreFileController;
+use App\Http\Controllers\StoreInvitationController;
 use App\Http\Controllers\VitrineController;
+use App\Http\Middleware\RequireStore;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', [\App\Http\Controllers\Portal\HomeController::class, 'index'])->name('initial-page');
-Route::get('/vendix-preview', [VitrineController::class, 'index'])->name('vitrine.preview');
-Route::post('/chatbot/message', [ChatbotController::class, 'message'])
-    ->middleware('throttle:chatbot')
-    ->name('chatbot.message');
+Route::get('/', function () {
+    return tenancy()->initialized ? app(VitrineController::class)->index() : app(HomeController::class)->index();
+})->name('initial-page');
 
-Route::get('/pedido/consultar', [OrderStatusController::class, 'show'])->name('order-status.show');
-Route::post('/pedido/consultar', [OrderStatusController::class, 'lookup'])
-    ->middleware('throttle:order-status')
-    ->name('order-status.lookup');
-Route::get('/pedido/t/{token}', [OrderStatusController::class, 'byToken'])
-    ->middleware('throttle:order-status')
-    ->name('order-status.token');
+Route::get('/storage/{path}', function (string $path) {
+    abort_if(config('tenancy.enabled'), 404);
 
-Route::get('login', fn () => view('portal.login'))->name('portal.login');
-Route::post('login', [ClientAuthController::class, 'login']);
+    return app(PublicStoreFileController::class)($path);
+})->where('path', '.+');
 
-Route::get('register', fn () => view('portal.register'))->name('portal.register');
-Route::post('register', [ClientAuthController::class, 'store'])->name('register.store');
-Route::match(['get', 'post'], 'admin/logout', [ClientAuthController::class, 'logout'])->name('portal.logout');
+Route::middleware(RequireStore::class)->group(function (): void {
+    Route::get('/vendix-preview', [VitrineController::class, 'index'])->name('vitrine.preview');
+    Route::post('/chatbot/message', [ChatbotController::class, 'message'])
+        ->middleware('throttle:chatbot')
+        ->name('chatbot.message');
+
+    Route::get('/pedido/consultar', [OrderStatusController::class, 'show'])->name('order-status.show');
+    Route::post('/pedido/consultar', [OrderStatusController::class, 'lookup'])
+        ->middleware('throttle:order-status')
+        ->name('order-status.lookup');
+    Route::get('/pedido/t/{token}', [OrderStatusController::class, 'byToken'])
+        ->middleware('throttle:order-status')
+        ->name('order-status.token');
+
+    Route::get('login', fn () => view('portal.login'))->name('portal.login');
+    Route::post('login', [ClientAuthController::class, 'login']);
+    Route::get('register', fn () => view('portal.register'))->name('portal.register');
+    Route::post('register', [ClientAuthController::class, 'store'])->name('register.store');
+    Route::match(['get', 'post'], 'admin/logout', [ClientAuthController::class, 'logout'])->name('portal.logout');
+
+    Route::get('media/{path}', [PublicStoreFileController::class, 'tenant'])->where('path', '.+');
+    Route::get('convite', [StoreInvitationController::class, 'show'])->middleware('signed:relative')->name('store.invitation');
+    Route::post('convite', [StoreInvitationController::class, 'accept'])->middleware(['signed:relative', 'throttle:10,1']);
+});

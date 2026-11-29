@@ -1,0 +1,230 @@
+<?php
+
+namespace Tests\Tenancy;
+
+use App\Filament\Central\Resources\StoreResource\Pages\CreateStore;
+use App\Models\CentralAdmin;
+use App\Models\DeliveryParameter;
+use App\Models\DeliveryZone;
+use App\Models\Product;
+use App\Models\Sale;
+use App\Models\Store;
+use App\Models\User;
+use App\Services\Cart\CartService;
+use App\Services\Cash\CashSessionService;
+use App\Services\Chatbot\ConversationStateService;
+use App\Services\Delivery\DeliveryQuoteService;
+use App\Services\Products\ProductWriteService;
+use App\Services\Reports\SalesReportService;
+use App\Services\Sales\ChatbotCheckoutService;
+use App\Services\Sales\RecordSalePaymentService;
+use App\Services\Sales\SaleItemService;
+use App\Services\Stocks\ConfirmSaleService;
+use App\Tenancy\StoreManager;
+use Database\Seeders\StoreRolesSeeder;
+use Filament\Facades\Filament;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+class StoreIsolationTest extends TestCase
+{
+    private const CENTRAL = 'http://central.vendix.test';
+
+    public function test_central_adopts_and_provisions_isolated_vendix_stores_on_mysql(): void
+    {
+        if (getenv('VENDIX_TENANCY_TESTS') !== '1') {
+            $this->markTestSkipped('Requires explicitly enabled disposable MySQL schemas.');
+        }
+
+        $this->assertTrue(config('tenancy.enabled'));
+        $this->assertSame('mysql', DB::getDriverName());
+        $this->assertSame('vendix_tenancy_test', DB::getDatabaseName());
+        $this->assertStringNotContainsString('MariaDB', DB::selectOne('select version() as version')->version);
+
+        $this->artisan('vendix:central-migrate', ['--force' => true])->assertSuccessful();
+        $this->assertFalse(Schema::hasTable('sales'));
+        $this->get(self::CENTRAL.'/central/login')->assertOk()->assertSee('Motor Central Vendix');
+        $this->get(self::CENTRAL.'/central/lojas')->assertRedirect(self::CENTRAL.'/central/login');
+
+        $admin = CentralAdmin::query()->create([
+            'name' => 'Central Teste', 'email' => 'central@example.test', 'password' => Str::random(25),
+        ]);
+        $this->actingAs($admin, 'central')->get(self::CENTRAL.'/central/lojas/create')->assertOk()->assertSee('Subdomínio');
+        Auth::forgetGuards();
+        Auth::shouldUse('web');
+
+        $manager = app(StoreManager::class);
+        $originalFiles = storage_path('app/legacy-test-files');
+        File::ensureDirectoryExists($originalFiles);
+        File::put($originalFiles.'/legado.txt', 'arquivo da loja original');
+
+        $legacy = new Store(['id' => (string) Str::uuid(), 'name' => 'Loja Original', 'tenancy_db_name' => 'vendix_legacy_test']);
+        $legacyOwner = $manager->inStore($legacy, function (): array {
+            $this->artisan('migrate', ['--database' => 'tenant', '--force' => true])->assertSuccessful();
+            app(StoreRolesSeeder::class)->run();
+            $owner = User::factory()->create(['email' => 'dono@example.test'])->assignRole('Admin');
+            $sale = DB::table('sales')->insertGetId([
+                'user_id' => $owner->id, 'status' => 'confirmed', 'total' => 25,
+            ]);
+
+            return [$owner->id, $owner->getRawOriginal('password'), $sale];
+        });
+
+        $this->artisan('vendix:adopt-store', [
+            'slug' => 'loja-original', 'database' => 'vendix_legacy_test', '--name' => 'Loja Original',
+            '--public-files' => $originalFiles, '--force' => true,
+        ])->assertSuccessful();
+        $first = Store::query()->where('slug', 'loja-original')->sole();
+        $this->assertSame(Store::ACTIVE, $first->status);
+        $manager->inStore($first, function () use ($legacyOwner): void {
+            $this->assertSame($legacyOwner[1], User::findOrFail($legacyOwner[0])->getRawOriginal('password'));
+            $this->assertEquals(25, Sale::findOrFail($legacyOwner[2])->total);
+            $this->assertSame('arquivo da loja original', Storage::disk('public')->get('legado.txt'));
+        });
+
+        $this->actingAs($admin, 'central');
+        Filament::setCurrentPanel(Filament::getPanel('central'));
+        Livewire::withHeaders(['Host' => 'central.vendix.test'])
+            ->test(CreateStore::class)
+            ->fillForm([
+                'slug' => 'loja-dois', 'name' => 'Loja Dois', 'owner_name' => 'Dono da Loja Dois',
+                'owner_email' => 'dono@example.test',
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+        Auth::forgetGuards();
+        Auth::shouldUse('web');
+        $second = Store::query()->where('slug', 'loja-dois')->sole();
+
+        $this->assertSame(Store::PENDING, $second->status);
+        $this->get($second->publicUrl())->assertNotFound();
+        $this->artisan('queue:work', ['connection' => 'database', '--once' => true, '--tries' => 1])->assertSuccessful();
+        $this->assertSame(Store::ACTIVE, $second->refresh()->status);
+        $this->assertNotSame($first->tenancy_db_name, $second->tenancy_db_name);
+        $this->assertCount(2, Store::all());
+        $this->assertFalse(tenancy()->initialized);
+        $this->assertSame('vendix_tenancy_test', DB::getDatabaseName());
+
+        $message = Mail::mailer('array')->getSymfonyTransport()->messages()->sole();
+        $this->assertSame('dono@example.test', $message->getEnvelope()->getRecipients()[0]->getAddress());
+        $link = Str::afterLast(trim($message->getOriginalMessage()->getTextBody()), "\n");
+        $this->assertStringStartsWith($second->publicUrl('/convite?'), $link);
+        $this->get($first->publicUrl('/convite?'.parse_url($link, PHP_URL_QUERY)))->assertNotFound();
+        $this->get($link)->assertOk()->assertSee('Loja Dois');
+        $this->post($link, ['password' => 'Loja2-Nov@Senha', 'password_confirmation' => 'Loja2-Nov@Senha'])
+            ->assertRedirect($second->publicUrl('/admin/login'));
+        $this->postJson($link, ['password' => 'Senha-Nao-Reusada', 'password_confirmation' => 'Senha-Nao-Reusada'])
+            ->assertUnprocessable()->assertJsonValidationErrors('password');
+
+        $firstToken = $manager->inStore($first, fn () => $this->exerciseStore('A', 20));
+        $secondToken = $manager->inStore($second, function (): string {
+            $this->assertSame(0, Sale::count());
+            $this->assertTrue(Hash::check('Loja2-Nov@Senha', User::query()->sole()->password));
+
+            return $this->exerciseStore('B', 50);
+        });
+
+        foreach ([[$first, 'A', $firstToken], [$second, 'B', $secondToken]] as [$store, $label, $token]) {
+            $this->get($store->publicUrl())->assertOk()->assertSee('Produto Local '.$label);
+            $this->get($store->publicUrl('/admin/login'))->assertOk();
+            $this->get($store->publicUrl('/pedido/t/'.$token))->assertOk()->assertSee('Produto Local '.$label);
+            $this->assertSame($label, $this->get($store->publicUrl('/media/compartilhado.txt'))->assertOk()->streamedContent());
+            $manager->inStore($store, function () use ($label): void {
+                $this->assertSame($label, Cache::get('mesma-chave'));
+                $this->assertSame($label, DB::table('sessions')->where('id', 'mesma-sessao')->value('payload'));
+            });
+        }
+
+        $this->get($first->publicUrl())->assertDontSee('Produto Local B');
+        $this->get($second->publicUrl('/pedido/t/'.$firstToken))
+            ->assertOk()->assertSee('Link de acompanhamento inválido ou expirado')->assertDontSee('Produto Local A');
+        $this->get($second->publicUrl('/media/legado.txt'))->assertNotFound();
+        $this->get($second->publicUrl('/storage/legado.txt'))->assertNotFound();
+        $this->get(self::CENTRAL.'/pedido/t/'.$firstToken)->assertRedirect($first->publicUrl('/pedido/t/'.$firstToken));
+        $this->get(self::CENTRAL.'/admin/login')->assertNotFound();
+        $this->get($second->publicUrl('/central/lojas'))->assertNotFound();
+        $this->get('http://nao-cadastrada.vendix.test/')->assertNotFound();
+
+        [$cookieName, $sessionId] = $manager->inStore($first, function (): array {
+            session()->start();
+            session()->put(Auth::guard('web')->getName(), User::query()->sole()->id);
+            session()->save();
+
+            return [config('session.cookie'), session()->getId()];
+        });
+        $secondName = $manager->inStore($second, fn () => config('session.cookie'));
+        $this->assertNotSame($cookieName, $secondName);
+        $this->withCookie($cookieName, $sessionId)->get($first->publicUrl('/admin/caixa'))->assertOk();
+        $this->withCookie($secondName, $sessionId)->get($second->publicUrl('/admin/caixa'))
+            ->assertRedirect($second->publicUrl('/admin/login'));
+
+        $second->update(['status' => Store::SUSPENDED]);
+        $this->get($second->publicUrl())->assertNotFound();
+        $this->get($first->publicUrl())->assertOk();
+        $second->update(['status' => Store::ACTIVE]);
+        $this->get($second->publicUrl())->assertOk();
+
+        $this->artisan('vendix:migrate-stores', ['--force' => true])->assertSuccessful();
+        $this->assertFalse(Schema::hasTable('products'));
+        $this->assertFalse(tenancy()->initialized);
+    }
+
+    private function exerciseStore(string $label, int $stock): string
+    {
+        $store = tenant();
+        $this->assertSame($store->tenancy_db_name, DB::getDatabaseName());
+        $owner = User::query()->where('email', 'dono@example.test')->sole();
+        $this->assertTrue($owner->can('view-dashboard'));
+        Auth::setUser($owner);
+
+        $product = app(ProductWriteService::class)->save([
+            'name' => 'Produto Local '.$label, 'slug' => 'produto-local', 'price' => 10, 'stock' => $stock, 'is_active' => true,
+        ]);
+        $this->assertSame(1, Product::count());
+        $cash = app(CashSessionService::class)->open(100);
+
+        $counter = Sale::query()->create(['user_id' => $owner->id]);
+        app(SaleItemService::class)->add($counter, $product->id, 2);
+        app(ConfirmSaleService::class)->confirm($counter);
+        app(RecordSalePaymentService::class)->record($counter, [['method' => 'cash', 'amount' => 20]]);
+        $this->assertSame(Sale::PAYMENT_PAID, $counter->refresh()->payment_status);
+        $this->assertSame($cash->id, $counter->payments()->sole()->cash_session_id);
+
+        DeliveryParameter::query()->create([
+            'max_radius_km' => 5, 'base_fee' => 3, 'price_per_km' => 2,
+            'estimated_time_minutes' => 10, 'is_active' => true,
+        ]);
+        DeliveryZone::query()->create(['name' => 'Centro', 'distance_km' => 2, 'is_active' => true]);
+        $cart = app(CartService::class)->addItem('sessao-compartilhada', $product, 1, []);
+        $quote = app(DeliveryQuoteService::class)->quote('Centro');
+        app(ConversationStateService::class)->update('sessao-compartilhada', [
+            'delivery_quote' => $quote, 'quoted_cart_key' => $cart['checkout_key'],
+        ]);
+        $order = app(ChatbotCheckoutService::class)->finalize('sessao-compartilhada', [
+            'buyer_name' => 'Cliente Teste', 'buyer_phone' => '11999998888',
+            'fulfillment_type' => 'delivery', 'delivery_address' => 'Rua Teste 10',
+            'delivery_neighborhood' => 'Centro',
+        ]);
+        $this->assertEquals(17, $order['total']);
+        $this->assertSame($stock - 3, $product->refresh()->stock);
+        $closed = app(CashSessionService::class)->close($cash, 120);
+        $this->assertEquals(0, $closed->difference);
+        $report = app(SalesReportService::class)->build([]);
+        $this->assertEquals(20, $report['totals']['received']);
+
+        Cache::put('mesma-chave', $label);
+        DB::table('sessions')->insert(['id' => 'mesma-sessao', 'payload' => $label, 'last_activity' => time()]);
+        Storage::disk('public')->put('compartilhado.txt', $label);
+
+        return $order['public_token'];
+    }
+}

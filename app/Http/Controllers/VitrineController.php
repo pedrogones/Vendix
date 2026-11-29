@@ -39,10 +39,10 @@ class VitrineController extends Controller
             ->get(['id', 'name']);
 
         $company = [
-            'name' => env('COMPANY_NAME', config('app.name', 'Vendix')),
-            'cnpj' => env('COMPANY_CNPJ', 'CNPJ nao informado'),
-            'phone' => env('COMPANY_PHONE', 'Telefone nao informado'),
-            'address' => env('COMPANY_ADDRESS', 'Endereco nao informado'),
+            'name' => config('app.company.name') ?? config('app.name', 'Vendix'),
+            'cnpj' => config('app.company.cnpj') ?? 'CNPJ nao informado',
+            'phone' => config('app.company.phone') ?? 'Telefone nao informado',
+            'address' => config('app.company.address') ?? 'Endereco nao informado',
         ];
 
         return view('vitrine.index', [

@@ -13,13 +13,15 @@ cd "$ROOT"
 
 WITH_BUILD=0
 DRY_RUN=0
+TENANCY=0
 for arg in "$@"; do
   case "$arg" in
     --with-build) WITH_BUILD=1 ;;
     --dry-run) DRY_RUN=1 ;;
+    --tenancy) TENANCY=1 ;;
     -h|--help)
       cat <<'EOF'
-Uso: bash scripts/aplicar-entregas.sh [--with-build] [--dry-run]
+Uso: bash scripts/aplicar-entregas.sh [--tenancy] [--with-build] [--dry-run]
 
 Passos atuais:
   1. php artisan migrate --force
@@ -27,6 +29,9 @@ Passos atuais:
      entregas e Operador.
   3. php artisan optimize:clear
   4. (opcional --with-build) npm ci && npm run build
+
+Com --tenancy, migrations e permissões são aplicadas à central e aos bancos
+das lojas pelos comandos próprios do Motor Central Vendix.
 EOF
       exit 0
       ;;
@@ -53,21 +58,28 @@ echo "==> Entregas Vendix — pós-deploy"
 echo "    raiz: $ROOT"
 echo
 
-echo "==> 1/3 Aplicar migrations pendentes"
-run php artisan migrate --force
-
-echo "==> 2/3 Aplicar permissões aditivas"
-for seeder in SalesStockPermissionsSeeder CashRegisterPermissionsSeeder ChatOrdersPermissionsSeeder DeliveryPermissionsSeeder OperatorPermissionsSeeder; do
-  run php artisan db:seed "--class=$seeder" --force
-done
-
-echo "==> 3/3 Limpar caches"
-run php artisan optimize:clear
+if [[ "$TENANCY" -eq 1 ]]; then
+  run php artisan vendix:deployment-check central
+  run php artisan vendix:central-migrate --force
+  run php artisan vendix:migrate-stores --force
+  run php artisan optimize:clear --except=cache
+else
+  run php artisan vendix:deployment-check standalone
+  run php artisan migrate --force
+  for seeder in SalesStockPermissionsSeeder CashRegisterPermissionsSeeder ChatOrdersPermissionsSeeder DeliveryPermissionsSeeder OperatorPermissionsSeeder; do
+    run php artisan db:seed "--class=$seeder" --force
+  done
+  run php artisan optimize:clear
+fi
 
 if [[ "$WITH_BUILD" -eq 1 ]]; then
   echo "==> Build do frontend (public/build)"
   run npm ci
   run npm run build
+fi
+
+if [[ "$TENANCY" -eq 1 ]]; then
+  run php artisan queue:restart
 fi
 
 echo

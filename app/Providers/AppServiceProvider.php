@@ -28,12 +28,12 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('chatbot', function (Request $request) {
             $key = $request->session()->getId() ?: $request->ip();
 
-            return Limit::perMinute((int) config('services.chatbot.rate_limit_per_minute', 30))->by($key);
+            return Limit::perMinute((int) config('services.chatbot.rate_limit_per_minute', 30))->by((tenant('id') ?? 'legacy').':'.$key);
         });
 
         RateLimiter::for('order-status', function (Request $request) {
             return Limit::perMinute((int) config('services.chatbot.order_status_rate_limit_per_minute', 20))
-                ->by($request->ip());
+                ->by((tenant('id') ?? 'legacy').':'.$request->ip());
         });
     }
 }

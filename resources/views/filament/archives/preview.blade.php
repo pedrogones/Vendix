@@ -1,6 +1,6 @@
 <div class="relative inline-block group">
     <img
-        src="{{ asset('storage/' . $record->path) }}"
+        src="{{ $record->url }}"
         class="h-64 w-auto rounded-lg border
                filter blur-sm transition duration-200"
     >

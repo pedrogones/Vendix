@@ -10,6 +10,7 @@ use Filament\Panel\Concerns\HasUserMenu;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Spatie\Permission\Traits\HasRoles;
@@ -84,7 +85,9 @@ class User extends Authenticatable implements HasAvatar, FilamentUser
             return null;
         }
 
-        return asset('storage/' . $this->avatar_url);
+        return tenancy()->initialized
+            ? Storage::disk('public')->url($this->avatar_url)
+            : asset('storage/' . $this->avatar_url);
     }
     public function canAccessPanel(Panel $panel): bool
     {

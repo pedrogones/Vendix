@@ -1,0 +1,45 @@
+<?php
+
+namespace App\Models;
+
+use Stancl\Tenancy\Contracts\TenantWithDatabase;
+use Stancl\Tenancy\Database\Concerns\HasDatabase;
+use Stancl\Tenancy\Database\Concerns\HasDomains;
+use Stancl\Tenancy\Database\Models\Tenant;
+
+class Store extends Tenant implements TenantWithDatabase
+{
+    use HasDatabase, HasDomains;
+
+    public const PENDING = 'pending';
+    public const ACTIVE = 'active';
+    public const SUSPENDED = 'suspended';
+    public const FAILED = 'failed';
+
+    public static function getCustomColumns(): array
+    {
+        return [
+            'id', 'slug', 'name', 'status', 'tenancy_db_name', 'owner_name',
+            'owner_email', 'cnpj', 'phone', 'address', 'adopted',
+        ];
+    }
+
+    public function company(): array
+    {
+        return $this->only(['name', 'cnpj', 'phone', 'address']);
+    }
+
+    public function host(): string
+    {
+        return $this->domains->sole()->domain;
+    }
+
+    public function publicUrl(string $path = ''): string
+    {
+        $url = parse_url(config('app.url'));
+        $scheme = $url['scheme'] ?? 'https';
+        $port = isset($url['port']) ? ':'.$url['port'] : '';
+
+        return "$scheme://".$this->host().$port.$path;
+    }
+}

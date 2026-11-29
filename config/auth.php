@@ -36,6 +36,10 @@ return [
     */
 
     'guards' => [
+        'central' => [
+            'driver' => 'session',
+            'provider' => 'central_admins',
+        ],
         'web' => [
             'driver' => 'session',
             'provider' => 'users',
@@ -64,6 +68,10 @@ return [
     */
 
     'providers' => [
+        'central_admins' => [
+            'driver' => 'eloquent',
+            'model' => App\Models\CentralAdmin::class,
+        ],
         'users' => [
             'driver' => 'eloquent',
             'model' => env('AUTH_MODEL', App\Models\User::class),

@@ -6,6 +6,7 @@ use App\Filament\Auth\Login;
 use App\Filament\Auth\Register;
 use App\Filament\Pages\ControlPanel;
 use App\Http\Middleware\RedirectClientFromFilament;
+use App\Http\Middleware\RequireStore;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -65,11 +66,12 @@ class AdminPanelProvider extends PanelProvider
                 DisableBladeIconComponents::class,
                 DispatchServingFilamentEvent::class,
             ])
+            ->middleware([RequireStore::class], isPersistent: true)
             ->sidebarCollapsibleOnDesktop()
             ->authMiddleware([
                 Authenticate::class,
                 RedirectClientFromFilament::class,
-            ])->assets([
+            ], isPersistent: true)->assets([
                 Css::make('css-painel', asset_('css/filament/painel.css')),
                 Css::make('css-pdv', asset_('css/filament/pdv.css').'?v='.filemtime(public_path('css/filament/pdv.css'))),
                 Js::make(
