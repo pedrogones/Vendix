@@ -72,6 +72,9 @@ class ConversationStateService
             'buyer_phone' => null,
             'fulfillment_type' => null,
             'delivery_address' => null,
+            'delivery_neighborhood' => null,
+            'delivery_quote' => null,
+            'quoted_cart_key' => null,
             'status_lookup_order' => null,
         ]);
     }
@@ -98,6 +101,9 @@ class ConversationStateService
             'buyer_phone' => null,
             'fulfillment_type' => null,
             'delivery_address' => null,
+            'delivery_neighborhood' => null,
+            'delivery_quote' => null,
+            'quoted_cart_key' => null,
             'needs_human_help' => false,
             'human_help_note' => null,
             'status_lookup_order' => null,

@@ -4,19 +4,20 @@ namespace App\Services\Cash;
 
 use App\Models\CashMovement;
 use App\Models\CashSession;
-use App\Models\SalePayment;
 use App\Services\Products\ProductPricingService;
+use App\Services\Reports\SalesActivityService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 class CashSessionService
 {
-    public function currentOpen(): ?CashSession
+    public function currentOpen(bool $lockForUpdate = false): ?CashSession
     {
         return CashSession::query()
             ->where('status', CashSession::STATUS_OPEN)
             ->orderByDesc('opened_at')
             ->orderByDesc('id')
+            ->when($lockForUpdate, fn ($query) => $query->lockForUpdate())
             ->first();
     }
 
@@ -90,36 +91,7 @@ class CashSessionService
 
     public function expectedCash(CashSession $session): float
     {
-        $pricing = app(ProductPricingService::class);
-        $opening = $pricing->cents($session->opening_amount);
-
-        $payments = SalePayment::query()
-            ->where('cash_session_id', $session->id)
-            ->where('method', 'cash')
-            ->get(['type', 'amount']);
-
-        $cashIn = 0;
-        $cashOut = 0;
-        foreach ($payments as $payment) {
-            $cents = $pricing->cents($payment->amount);
-            if ($payment->type === 'payment') {
-                $cashIn += $cents;
-            } elseif ($payment->type === 'refund') {
-                $cashOut += $cents;
-            }
-        }
-
-        $movements = $session->movements()->get(['type', 'amount']);
-        foreach ($movements as $movement) {
-            $cents = $pricing->cents($movement->amount);
-            if ($movement->type === CashMovement::TYPE_IN) {
-                $cashIn += $cents;
-            } else {
-                $cashOut += $cents;
-            }
-        }
-
-        return ($opening + $cashIn - $cashOut) / 100;
+        return $this->physicalTotals($session)['expected_cash'];
     }
 
     public function close(CashSession $session, float|string $countedCash, ?string $notes = null): CashSession
@@ -133,7 +105,7 @@ class CashSessionService
         $notes = $this->normalizeNotes($notes);
 
         return DB::transaction(function () use ($session, $countedCents, $notes, $pricing): CashSession {
-            $locked = CashSession::query()->lockForUpdate()->with('movements')->findOrFail($session->id);
+            $locked = CashSession::query()->lockForUpdate()->findOrFail($session->id);
             if (! $locked->isOpen()) {
                 throw new \DomainException('Este caixa já está fechado.');
             }
@@ -154,48 +126,31 @@ class CashSessionService
 
     public function summary(CashSession $session): array
     {
-        $pricing = app(ProductPricingService::class);
-        $session->loadMissing('movements', 'opener', 'closer');
-
-        $cashPayments = SalePayment::query()
-            ->where('cash_session_id', $session->id)
-            ->where('method', 'cash')
-            ->get(['type', 'amount']);
-
-        $paid = 0;
-        $refunded = 0;
-        foreach ($cashPayments as $payment) {
-            $cents = $pricing->cents($payment->amount);
-            if ($payment->type === 'payment') {
-                $paid += $cents;
-            } else {
-                $refunded += $cents;
-            }
-        }
-
-        $supply = 0;
-        $withdraw = 0;
-        foreach ($session->movements as $movement) {
-            $cents = $pricing->cents($movement->amount);
-            if ($movement->type === CashMovement::TYPE_IN) {
-                $supply += $cents;
-            } else {
-                $withdraw += $cents;
-            }
-        }
-
-        $expected = $this->expectedCash($session);
-
         return [
-            'opening_amount' => (float) $session->opening_amount,
-            'cash_payments' => $paid / 100,
-            'cash_refunds' => $refunded / 100,
-            'supply' => $supply / 100,
-            'withdraw' => $withdraw / 100,
-            'expected_cash' => $expected,
+            ...$this->physicalTotals($session),
             'counted_cash' => $session->counted_cash !== null ? (float) $session->counted_cash : null,
             'difference' => $session->difference !== null ? (float) $session->difference : null,
             'status' => $session->status,
+        ];
+    }
+
+    private function physicalTotals(CashSession $session): array
+    {
+        $activity = app(SalesActivityService::class);
+        $payments = $activity->paymentTotals(
+            $activity->payments()->where('cash_session_id', $session->id)->where('method', 'cash')
+        );
+        $movements = $session->movements()->get(['type', 'amount']);
+        $supply = (float) $movements->where('type', CashMovement::TYPE_IN)->sum('amount');
+        $withdraw = (float) $movements->where('type', CashMovement::TYPE_OUT)->sum('amount');
+
+        return [
+            'opening_amount' => (float) $session->opening_amount,
+            'cash_payments' => $payments['received'],
+            'cash_refunds' => $payments['refunded'],
+            'supply' => $supply,
+            'withdraw' => $withdraw,
+            'expected_cash' => round((float) $session->opening_amount + $payments['net'] + $supply - $withdraw, 2),
         ];
     }
 

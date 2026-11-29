@@ -11,6 +11,7 @@ use App\Services\Products\ProductWriteService;
 use App\Services\Sales\ConfirmSaleWithPaymentService;
 use App\Services\Sales\ExchangeSaleItemsService;
 use App\Services\Sales\SaleItemService;
+use App\Services\Stocks\CancelSaleService;
 use App\Services\Stocks\ConfirmSaleService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
@@ -70,7 +71,7 @@ class SaleExchangeTest extends TestCase
         $this->fail('A operação deveria ser recusada.');
     }
 
-    public function test_equal_value_exchange_moves_stock_without_settlement(): void
+    public function test_cancel_after_equal_value_exchange_restores_original_and_replacement_stock(): void
     {
         $this->openCash();
         $original = $this->product(10, 10);
@@ -98,6 +99,13 @@ class SaleExchangeTest extends TestCase
         $this->assertSame(4, (int) $replacement->fresh()->stock); // 5-1
         $this->assertSame(0, $sale->exchanges()->first()->settlement_cents);
         $this->assertSame(0, $sale->payments()->where('type', 'refund')->count());
+
+        app(CancelSaleService::class)->cancel($sale, 'Cliente devolveu todos os itens');
+
+        $this->assertSame('canceled', $sale->status);
+        $this->assertSame(Sale::PAYMENT_REFUNDED, $sale->payment_status);
+        $this->assertSame(10, $original->refresh()->stock);
+        $this->assertSame(5, $replacement->refresh()->stock);
     }
 
     public function test_more_expensive_replacement_requires_additional_payment(): void

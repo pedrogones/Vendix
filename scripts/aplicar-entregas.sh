@@ -23,10 +23,8 @@ Uso: bash scripts/aplicar-entregas.sh [--with-build] [--dry-run]
 
 Passos atuais:
   1. php artisan migrate --force
-     - 2026_11_10_000001 sale_returns / sale_return_items (devolução parcial)
-     - 2026_11_10_000002 sale_exchanges / sale_exchange_items (troca)
-  2. php artisan db:seed --class=SalesStockPermissionsSeeder --force
-     - concede return-sales ao Admin (idempotente)
+  2. Aplicar permissões aditivas de vendas e estoque, caixa, pedidos do chat,
+     entregas e Operador.
   3. php artisan optimize:clear
   4. (opcional --with-build) npm ci && npm run build
 EOF
@@ -55,27 +53,35 @@ echo "==> Entregas Vendix — pós-deploy"
 echo "    raiz: $ROOT"
 echo
 
-echo "==> 1/3 Migrations aditivas (devolução + troca)"
+echo "==> 1/3 Aplicar migrations pendentes"
 run php artisan migrate --force
 
-echo "==> 2/3 Permissões de vendas/estoque (return-sales)"
-run php artisan db:seed --class=SalesStockPermissionsSeeder --force
+echo "==> 2/3 Aplicar permissões aditivas"
+for seeder in SalesStockPermissionsSeeder CashRegisterPermissionsSeeder ChatOrdersPermissionsSeeder DeliveryPermissionsSeeder OperatorPermissionsSeeder; do
+  run php artisan db:seed "--class=$seeder" --force
+done
 
 echo "==> 3/3 Limpar caches"
 run php artisan optimize:clear
 
 if [[ "$WITH_BUILD" -eq 1 ]]; then
-  echo "==> Build front (portal/assets)"
+  echo "==> Build do frontend (public/build)"
   run npm ci
   run npm run build
 fi
 
 echo
-echo "OK. Checklist manual:"
+if [[ "$DRY_RUN" -eq 0 ]]; then
+  echo "OK. Checklist manual:"
+else
+  echo "Simulação concluída. Checklist após a atualização:"
+fi
 echo "  [ ] Admin tem return-sales"
+echo "  [ ] Admin acessa tarifas e bairros de entrega"
+echo "  [ ] Operador abre/fecha o caixa e atende pedidos do chat"
 echo "  [ ] Venda confirmada → Devolver itens"
 echo "  [ ] Venda confirmada → Trocar itens (mesmo valor / mais caro / mais barato)"
 echo "  [ ] Comprovante lista devoluções e trocas"
 echo
-echo "Docs: docs/VALIDACAO-DEVOLUCAO.md | docs/VALIDACAO-TROCA.md"
+echo "Docs: docs/VALIDACAO-DEVOLUCAO.md | docs/VALIDACAO-TROCA.md | docs/VALIDACAO-PEDIDO-CHAT.md"
 echo "Alias legado: scripts/aplicar-devolucao-parcial.sh → este script"

@@ -4,9 +4,9 @@ namespace App\Services\Reports;
 
 use App\Models\Sale;
 use App\Models\SaleItem;
-use Carbon\Carbon;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Pagination\LengthAwarePaginator;
 
 class SalesReportService
 {
@@ -18,40 +18,49 @@ class SalesReportService
 
     public const PAYMENT_STATUS_LABELS = Sale::PAYMENT_STATUS_LABELS;
 
-    public function build(array $filters, int $perPage = 15): array
+    public function __construct(private SalesActivityService $activity) {}
+
+    public function build(array $filters, int $perPage = 15, bool $export = false): array
     {
         $filters = $this->normalizeFilters($filters);
+        $start = $filters['start_date'];
+        $end = $filters['end_date'];
 
-        $query = Sale::query();
-
-        $this->applyFilters($query, $filters);
-
-        $totalSales = (clone $query)->count();
-        $totalRevenue = Sale::sumNetReceived($query);
+        $confirmed = $this->activity->confirmedSales($start, $end);
+        $this->applyFilters($confirmed, $filters);
+        $salesTotals = $this->activity->salesTotals($confirmed);
 
         $itemsQuery = SaleItem::query()
-            ->whereHas('sale', function (Builder $saleQuery) use ($filters) {
-                $this->applyFilters($saleQuery, $filters);
-            });
+            ->whereIn('sale_id', (clone $confirmed)->select('sales.id'));
 
-        $totalItems = (int) $itemsQuery->sum('quantity');
-        $totalDiscount = (float) $itemsQuery->sum('discount');
-        $ticketMedio = $totalSales > 0 ? $totalRevenue / $totalSales : 0.0;
+        $sales = clone $confirmed;
+        $orderColumn = 'confirmed_at';
+        if ($filters['status'] === 'draft') {
+            $sales = $this->activity->inPeriod(Sale::query(), 'created_at', $start, $end);
+            $this->applyFilters($sales, $filters);
+            $orderColumn = 'created_at';
+        }
 
-        $sales = $query
-            ->with(['client', 'user', 'items.product', 'payments'])
-            ->orderByDesc('created_at')
-            ->paginate($perPage);
+        $matchingSales = Sale::withTrashed()->select('sales.id');
+        $this->applyFilters($matchingSales, $filters);
+        $payments = $this->activity->payments($start, $end)->whereIn('sale_id', $matchingSales);
+        $paymentTotals = $this->activity->paymentTotals($payments);
 
         return [
             'filters' => $filters,
-            'sales' => $sales,
+            'sales' => $sales->with(['client', 'user'])->withSum('items', 'quantity')
+                ->orderByDesc($orderColumn)->orderByDesc('id')
+                ->paginate($perPage, ['*'], 'page', $export ? 1 : null),
+            'payments' => $payments->orderByDesc('created_at')->orderByDesc('id')
+                ->paginate($perPage, ['*'], 'paymentsPage', $export ? 1 : null),
             'totals' => [
-                'sales' => $totalSales,
-                'items' => $totalItems,
-                'discount' => $totalDiscount,
-                'revenue' => $totalRevenue,
-                'ticket_medio' => $ticketMedio,
+                ...$paymentTotals,
+                'sales' => $salesTotals['count'],
+                'confirmed_total' => $salesTotals['total'],
+                'items' => (int) $itemsQuery->sum('quantity'),
+                'discount' => (float) $itemsQuery->sum('discount'),
+                'revenue' => $paymentTotals['net'],
+                'ticket_medio' => $salesTotals['ticket'],
             ],
             'status_labels' => self::STATUS_LABELS,
             'payment_status_labels' => self::PAYMENT_STATUS_LABELS,
@@ -63,8 +72,8 @@ class SalesReportService
         $defaults = [
             'start_date' => null,
             'end_date' => null,
-            'status' => 'confirmed',
-            'payment_status' => Sale::PAYMENT_PAID,
+            'status' => null,
+            'payment_status' => null,
             'user_id' => null,
             'client_id' => null,
             'min_total' => null,
@@ -73,8 +82,8 @@ class SalesReportService
 
         $filters = array_merge($defaults, $filters);
 
-        $filters['start_date'] = $this->parseDate($filters['start_date'], true);
-        $filters['end_date'] = $this->parseDate($filters['end_date'], false);
+        $filters['start_date'] = $this->parseDate($filters['start_date']);
+        $filters['end_date'] = $this->parseDate($filters['end_date']);
         $filters['status'] = $filters['status'] ?: null;
         $filters['payment_status'] = $filters['payment_status'] ?: null;
 
@@ -83,14 +92,6 @@ class SalesReportService
 
     private function applyFilters(Builder $query, array $filters): void
     {
-        if ($filters['start_date']) {
-            $query->where('created_at', '>=', $filters['start_date']);
-        }
-
-        if ($filters['end_date']) {
-            $query->where('created_at', '<=', $filters['end_date']);
-        }
-
         if ($filters['status']) {
             $query->where('status', $filters['status']);
         }
@@ -116,17 +117,16 @@ class SalesReportService
         }
     }
 
-    private function parseDate(mixed $value, bool $startOfDay): ?Carbon
+    private function parseDate(mixed $value): ?CarbonImmutable
     {
         if (! $value) {
             return null;
         }
 
-        if ($value instanceof Carbon) {
-            return $startOfDay ? $value->copy()->startOfDay() : $value->copy()->endOfDay();
+        if ($value instanceof CarbonInterface) {
+            $value = $value->toDateString();
         }
 
-        $parsed = Carbon::parse($value);
-        return $startOfDay ? $parsed->startOfDay() : $parsed->endOfDay();
+        return CarbonImmutable::parse($value, config('app.business_timezone'))->startOfDay();
     }
 }

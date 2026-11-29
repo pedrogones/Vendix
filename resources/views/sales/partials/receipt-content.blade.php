@@ -39,7 +39,7 @@
     <div class="receipt-meta">
         <strong>{{ $isChatOrder ? 'Comprovante — pedido do chat' : 'Comprovante de venda' }}</strong>
         <p>{{ $isChatOrder ? 'Pedido' : 'Venda' }} #{{ str_pad((string) $sale->id, 4, '0', STR_PAD_LEFT) }}</p>
-        <p class="muted">{{ ($sale->canceled_at ?? $sale->updated_at ?? $sale->created_at)?->format('d/m/Y H:i') }}</p>
+        <p class="muted">{{ ($sale->canceled_at ?? $sale->confirmed_at ?? $sale->created_at)?->timezone(config('app.business_timezone'))->format('d/m/Y H:i') }}</p>
         @if ($isChatOrder)
             <p class="receipt-origin-tag">Origem: chat / assistente</p>
         @endif
@@ -66,7 +66,7 @@
             <div><dt>Atendimento</dt><dd>{{ \App\Models\Sale::FULFILLMENT_STATUS_LABELS[$sale->fulfillment_status] ?? $sale->fulfillment_status }}</dd></div>
         @endif
         @if ($isChatOrder && $sale->fulfillment_type === 'delivery' && filled($sale->delivery_address))
-            <div><dt>Endereço</dt><dd>{{ $sale->delivery_address }}</dd></div>
+            <div><dt>Endereço</dt><dd>{{ $sale->delivery_address }}@if ($sale->delivery_neighborhood) · {{ $sale->delivery_neighborhood }}@endif</dd></div>
         @endif
         @if ($sale->status === 'canceled')
             <div><dt>Cancelamento</dt><dd>{{ $sale->cancellation_reason ?: '—' }} · {{ $sale->canceled_at?->format('d/m/Y H:i') }}</dd></div>
@@ -100,6 +100,16 @@
             @endforelse
         </tbody>
         <tfoot>
+            @if ($sale->delivery_neighborhood)
+                <tr>
+                    <th colspan="3">Subtotal dos itens</th>
+                    <th class="num">R$ {{ number_format((float) $sale->total - (float) $sale->delivery_fee, 2, ',', '.') }}</th>
+                </tr>
+                <tr>
+                    <th colspan="3">Frete</th>
+                    <th class="num">R$ {{ number_format($sale->delivery_fee, 2, ',', '.') }}</th>
+                </tr>
+            @endif
             <tr>
                 <th colspan="4">Total</th>
                 <th class="num">R$ {{ number_format($sale->total, 2, ',', '.') }}</th>

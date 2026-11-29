@@ -7,7 +7,7 @@
         $stock = $data['stock'] ?? [];
         $hasCategoryData = collect($charts['categories']['values'] ?? [])->sum() > 0;
         $hasTopProducts = collect($charts['top_products']['values'] ?? [])->sum() > 0;
-        $hasSalesTrend = collect($charts['sales']['values'] ?? [])->sum() > 0;
+        $hasSalesTrend = ($kpis['payments']['received'] ?? 0) > 0 || ($kpis['payments']['refunded'] ?? 0) > 0;
     @endphp
 
     @once
@@ -282,21 +282,21 @@
         <header class="sd-head">
             <div>
                 <h1>Dashboard de vendas</h1>
-                <p>Recebimentos confirmados, giro de produtos e estoque. Totais consideram só vendas pagas.</p>
+                <p>Vendas e lançamentos financeiros dos últimos {{ $data['meta']['period_days'] }} dias.</p>
             </div>
             <div class="sd-updated">Atualizado {{ $data['meta']['updated_at'] ?? '-' }}</div>
         </header>
 
         <section class="sd-kpis" aria-label="Indicadores">
             <article class="sd-kpi">
-                <div class="label">Recebido (período)</div>
-                <div class="value">R$ {{ number_format($kpis['total_sales'] ?? 0, 2, ',', '.') }}</div>
-                <div class="hint">Vendas confirmadas e pagas</div>
+                <div class="label">Recebido líquido</div>
+                <div class="value">R$ {{ number_format($kpis['payments']['net'], 2, ',', '.') }}</div>
+                <div class="hint">R$ {{ number_format($kpis['payments']['received'], 2, ',', '.') }} recebidos · R$ {{ number_format($kpis['payments']['refunded'], 2, ',', '.') }} estornados</div>
             </article>
             <article class="sd-kpi">
-                <div class="label">Ticket médio</div>
-                <div class="value">R$ {{ number_format($kpis['ticket'] ?? 0, 2, ',', '.') }}</div>
-                <div class="hint">Por venda recebida</div>
+                <div class="label">Vendas confirmadas</div>
+                <div class="value">{{ $kpis['sales']['count'] }}</div>
+                <div class="hint">Ticket médio de R$ {{ number_format($kpis['sales']['ticket'], 2, ',', '.') }}</div>
             </article>
             <article class="sd-kpi">
                 <div class="label">Produtos</div>
@@ -312,7 +312,7 @@
                 <div class="detail">{{ $products['most_sold']['value'] ?? 0 }} un.</div>
             </article>
             <article>
-                <div class="label">Maior faturamento</div>
+                <div class="label">Maior valor confirmado</div>
                 <div class="name">{{ $products['featured']['name'] ?? '—' }}</div>
                 <div class="detail">R$ {{ number_format($products['featured']['value'] ?? 0, 2, ',', '.') }}</div>
             </article>
@@ -331,29 +331,29 @@
         <div class="sd-grid two">
             <section class="sd-card">
                 <div class="sd-card-head">
-                    <h2>Recebido nos últimos 12 dias</h2>
+                    <h2>Recebimentos e estornos</h2>
                     <span>R$ por dia</span>
                 </div>
                 @if ($hasSalesTrend)
                     <div class="sd-chart is-tall">
-                        <canvas id="chartSalesTrend" aria-label="Gráfico de recebimentos"></canvas>
+                        <canvas id="chartSalesTrend" aria-label="Recebimentos e estornos por dia"></canvas>
                     </div>
                 @else
-                    <div class="sd-empty">Ainda não há recebimentos neste período.<br>Confirme vendas no PDV para ver a curva.</div>
+                    <div class="sd-empty">Nenhum recebimento ou estorno neste período.</div>
                 @endif
             </section>
 
             <section class="sd-card">
                 <div class="sd-card-head">
                     <h2>Por categoria</h2>
-                    <span>Participação no recebido</span>
+                    <span>Valor na confirmação</span>
                 </div>
                 @if ($hasCategoryData)
                     <div class="sd-chart">
                         <canvas id="chartCategory" aria-label="Gráfico por categoria"></canvas>
                     </div>
                 @else
-                    <div class="sd-empty">Sem faturamento por categoria ainda.<br>Cadastre categorias nos produtos e registre vendas.</div>
+                    <div class="sd-empty">Nenhuma venda confirmada neste período.</div>
                 @endif
             </section>
         </div>
@@ -434,7 +434,6 @@
                 const dark = document.documentElement.classList.contains('dark');
                 return {
                     line: dark ? '#fbbf24' : '#b45309',
-                    fill: dark ? 'rgba(251, 191, 36, 0.14)' : 'rgba(180, 83, 9, 0.12)',
                     tick: dark ? '#a1a1aa' : '#71717a',
                     grid: dark ? 'rgba(63, 63, 70, 0.8)' : 'rgba(228, 228, 231, 0.9)',
                     bars: dark
@@ -461,22 +460,26 @@
                         type: 'line',
                         data: {
                             labels: charts.sales?.labels ?? [],
-                            datasets: [{
-                                data: charts.sales?.values ?? [],
-                                borderColor: colors.line,
-                                backgroundColor: colors.fill,
-                                fill: true,
+                            datasets: [
+                                ['received', 'Recebido', colors.stock[0]],
+                                ['refunded', 'Estornado', colors.stock[1]],
+                                ['net', 'Líquido', colors.line],
+                            ].map(([key, label, color]) => ({
+                                label,
+                                data: charts.sales?.[key] ?? [],
+                                borderColor: color,
+                                backgroundColor: color,
                                 tension: 0.3,
                                 pointRadius: 3,
                                 borderWidth: 2,
-                            }],
+                            })),
                         },
                         options: {
                             responsive: true,
                             maintainAspectRatio: false,
                             plugins: {
-                                legend: { display: false },
-                                tooltip: { callbacks: { label: (item) => moneyLabel(item.raw) } },
+                                legend: { labels: { color: colors.tick } },
+                                tooltip: { callbacks: { label: (item) => item.dataset.label + moneyLabel(item.raw) } },
                             },
                             scales: {
                                 x: { grid: { display: false }, ticks: { color: colors.tick, maxRotation: 0 }, border: { display: false } },

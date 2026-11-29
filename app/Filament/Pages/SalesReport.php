@@ -3,7 +3,6 @@
 namespace App\Filament\Pages;
 
 use App\Models\Client;
-use App\Models\Sale;
 use App\Models\User;
 use App\Services\Reports\SalesReportService;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -35,8 +34,8 @@ class SalesReport extends Page implements HasForms
     public array $filters = [
         'start_date' => null,
         'end_date' => null,
-        'status' => 'confirmed',
-        'payment_status' => Sale::PAYMENT_PAID,
+        'status' => null,
+        'payment_status' => null,
         'user_id' => null,
         'client_id' => null,
         'min_total' => null,
@@ -71,12 +70,12 @@ class SalesReport extends Page implements HasForms
                     ->label('Data final')
                     ->native(false),
                 Select::make('status')
-                    ->label('Status')
+                    ->label('Situação atual da venda')
                     ->options(SalesReportService::STATUS_LABELS)
                     ->placeholder('Todos')
                     ->nullable(),
                 Select::make('payment_status')
-                    ->label('Pagamento')
+                    ->label('Situação atual do pagamento')
                     ->options(SalesReportService::PAYMENT_STATUS_LABELS)
                     ->placeholder('Todos')
                     ->nullable(),
@@ -120,6 +119,7 @@ class SalesReport extends Page implements HasForms
     {
         $this->form->validate();
         $this->resetPage();
+        $this->resetPage('paymentsPage');
     }
 
     public function clearFilters(): void
@@ -127,8 +127,8 @@ class SalesReport extends Page implements HasForms
         $this->filters = [
             'start_date' => null,
             'end_date' => null,
-            'status' => 'confirmed',
-            'payment_status' => Sale::PAYMENT_PAID,
+            'status' => null,
+            'payment_status' => null,
             'user_id' => null,
             'client_id' => null,
             'min_total' => null,
@@ -137,17 +137,20 @@ class SalesReport extends Page implements HasForms
 
         $this->form->fill($this->filters);
         $this->resetPage();
+        $this->resetPage('paymentsPage');
     }
 
     public function downloadPdf()
     {
-        $report = app(SalesReportService::class)->build($this->filters, 10000);
+        abort_unless(auth()->user()?->can('export-reports'), 403);
+
+        $report = app(SalesReportService::class)->build($this->filters, 10000, export: true);
         $company = config('app.company');
 
         $pdf = Pdf::loadView('reports.sales-report', [
             'report' => $report,
             'company' => $company,
-            'generatedAt' => Carbon::now(),
+            'generatedAt' => Carbon::now(config('app.business_timezone')),
         ])->setPaper('a4', 'portrait');
 
         $filename = 'relatorio-vendas-' . Carbon::now()->format('Ymd_His') . '.pdf';

@@ -73,8 +73,11 @@
                 <div class="row"><span class="muted">Total</span><strong>R$ {{ number_format($sale->total, 2, ',', '.') }}</strong></div>
                 @if ($sale->fulfillment_type === 'delivery')
                     <div class="row"><span class="muted">Endereço</span><strong>{{ \App\Http\Controllers\OrderStatusController::maskAddress($sale->delivery_address) }}</strong></div>
+                    @if ($sale->delivery_neighborhood)
+                        <div class="row"><span class="muted">Frete incluído</span><strong>R$ {{ number_format($sale->delivery_fee, 2, ',', '.') }}</strong></div>
+                    @endif
                 @endif
-                @if ($sale->needs_human_help)
+                @if ($sale->status === 'confirmed' && $sale->needs_human_help)
                     <div class="row"><span class="muted">Atenção</span><strong>Loja avisada para atendimento humano</strong></div>
                 @endif
                 <ul class="items">

@@ -79,9 +79,10 @@
 </head>
 <body>
     @php
-        $totals = $report['totals'] ?? ['sales' => 0, 'items' => 0, 'discount' => 0, 'revenue' => 0, 'ticket_medio' => 0];
+        $totals = $report['totals'];
         $filters = $report['filters'] ?? [];
         $statusLabels = $report['status_labels'] ?? [];
+        $timezone = config('app.business_timezone');
         $periodo = 'Todos';
 
         if (!empty($filters['start_date']) || !empty($filters['end_date'])) {
@@ -124,7 +125,7 @@
                     <div class="value">{{ $status }}</div>
                 </td>
                 <td>
-                    <div class="muted">Vendas</div>
+                    <div class="muted">Vendas confirmadas</div>
                     <div class="value">{{ $totals['sales'] }}</div>
                 </td>
                 <td>
@@ -134,8 +135,8 @@
             </tr>
             <tr>
                 <td>
-                    <div class="muted">Faturamento</div>
-                    <div class="value">R$ {{ number_format($totals['revenue'], 2, ',', '.') }}</div>
+                    <div class="muted">Valor confirmado</div>
+                    <div class="value">R$ {{ number_format($totals['confirmed_total'], 2, ',', '.') }}</div>
                 </td>
                 <td>
                     <div class="muted">Descontos</div>
@@ -145,16 +146,28 @@
                     <div class="muted">Ticket médio</div>
                     <div class="value">R$ {{ number_format($totals['ticket_medio'], 2, ',', '.') }}</div>
                 </td>
+                <td>
+                    <div class="muted">Pagamento atual</div>
+                    <div class="value">{{ $report['payment_status_labels'][$filters['payment_status']] ?? 'Todos' }}</div>
+                </td>
+            </tr>
+            <tr>
+                @foreach (['received' => 'Recebido', 'refunded' => 'Estornado', 'net' => 'Recebido líquido'] as $key => $label)
+                    <td>
+                        <div class="muted">{{ $label }}</div>
+                        <div class="value">R$ {{ number_format($totals[$key], 2, ',', '.') }}</div>
+                    </td>
+                @endforeach
                 <td></td>
             </tr>
         </table>
     </div>
 
-    <div class="section-title">Detalhamento</div>
+    <div class="section-title">Vendas</div>
     <table class="report-table">
         <thead>
             <tr>
-                <th>Data</th>
+                <th>{{ $filters['status'] === 'draft' ? 'Criada em' : 'Confirmada em' }}</th>
                 <th>Venda</th>
                 <th>Cliente</th>
                 <th>Vendedor</th>
@@ -166,11 +179,11 @@
         <tbody>
             @forelse ($report['sales'] as $sale)
                 <tr>
-                    <td>{{ $sale->created_at?->format('d/m/Y H:i') ?? '-' }}</td>
+                    <td>{{ ($sale->confirmed_at ?? $sale->created_at)?->timezone($timezone)->format('d/m/Y H:i') ?? '-' }}</td>
                     <td>#{{ $sale->id }}</td>
                     <td>{{ $sale->client?->cpf ?? '-' }}</td>
                     <td>{{ $sale->user?->name ?? '-' }}</td>
-                    <td class="text-right">{{ $sale->items->sum('quantity') }}</td>
+                    <td class="text-right">{{ (int) $sale->items_sum_quantity }}</td>
                     <td class="text-right">R$ {{ number_format($sale->total, 2, ',', '.') }}</td>
                     <td>{{ $statusLabels[$sale->status] ?? $sale->status }}</td>
                 </tr>
@@ -178,6 +191,34 @@
                 <tr>
                     <td colspan="7" class="muted">Nenhuma venda encontrada para os filtros selecionados.</td>
                 </tr>
+            @endforelse
+        </tbody>
+    </table>
+
+    <div class="section-title">Recebimentos e estornos por data de lançamento</div>
+    <table class="report-table">
+        <thead>
+            <tr>
+                <th>Lançado em</th>
+                <th>Venda</th>
+                <th>Tipo</th>
+                <th>Meio</th>
+                <th>Caixa</th>
+                <th class="text-right">Valor</th>
+            </tr>
+        </thead>
+        <tbody>
+            @forelse ($report['payments'] as $payment)
+                <tr>
+                    <td>{{ $payment->created_at->timezone($timezone)->format('d/m/Y H:i') }}</td>
+                    <td>#{{ $payment->sale_id }}</td>
+                    <td>{{ \App\Models\SalePayment::TYPE_LABELS[$payment->type] ?? $payment->type }}</td>
+                    <td>{{ \App\Models\SalePayment::METHOD_LABELS[$payment->method] ?? $payment->method }}</td>
+                    <td>{{ $payment->cash_session_id ? '#'.$payment->cash_session_id : '—' }}</td>
+                    <td class="text-right">{{ $payment->type === 'refund' ? '− ' : '' }}R$ {{ number_format($payment->amount, 2, ',', '.') }}</td>
+                </tr>
+            @empty
+                <tr><td colspan="6" class="muted">Nenhum lançamento encontrado no período.</td></tr>
             @endforelse
         </tbody>
     </table>

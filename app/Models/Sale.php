@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Services\Products\ProductPricingService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -51,7 +52,7 @@ class Sale extends Model
         self::FULFILLMENT_PREPARING => 'Em preparo',
         self::FULFILLMENT_READY => 'Pronto',
         self::FULFILLMENT_COMPLETED => 'Concluído',
-        self::FULFILLMENT_CANCELED => 'Atendimento cancelado',
+        self::FULFILLMENT_CANCELED => 'Pedido cancelado',
     ];
 
     private const FULFILLMENT_FIELDS = [
@@ -77,6 +78,9 @@ class Sale extends Model
         'payment_status',
         'fulfillment_type',
         'delivery_address',
+        'delivery_fee',
+        'delivery_neighborhood',
+        'delivery_distance_km',
         'fulfillment_status',
         'needs_human_help',
         'human_help_note',
@@ -85,6 +89,9 @@ class Sale extends Model
 
     protected $casts = [
         'total' => 'decimal:2',
+        'delivery_fee' => 'decimal:2',
+        'delivery_distance_km' => 'decimal:2',
+        'confirmed_at' => 'datetime',
         'canceled_at' => 'datetime',
         'needs_human_help' => 'boolean',
     ];
@@ -192,9 +199,30 @@ class Sale extends Model
         return (float) $net;
     }
 
+    public function scopeChatOrders(Builder $query): Builder
+    {
+        return $query->where('origin', 'chatbot')->whereIn('status', ['confirmed', 'canceled']);
+    }
+
+    protected function fulfillmentStatus(): Attribute
+    {
+        return Attribute::get(fn (?string $value): ?string => $this->origin === 'chatbot' && $this->status === 'canceled'
+            ? self::FULFILLMENT_CANCELED
+            : $value);
+    }
+
     public function transitionTo(string $status, array $attributes = []): void
     {
         if (($this->status === 'draft' && $status === 'confirmed') || ($this->status === 'confirmed' && $status === 'canceled')) {
+            if ($status === 'confirmed') {
+                $attributes['confirmed_at'] = now();
+            }
+
+            if ($status === 'canceled' && $this->origin === 'chatbot') {
+                $attributes['fulfillment_status'] = self::FULFILLMENT_CANCELED;
+                $attributes['needs_human_help'] = false;
+            }
+
             $this->lifecycleChange = true;
             try {
                 $this->forceFill([...$attributes, 'status' => $status])->save();
@@ -283,6 +311,12 @@ class Sale extends Model
                         throw new \DomainException('Na atualização de pagamento só o status de pagamento pode mudar.');
                     }
                 } elseif ($this->fulfillmentChange) {
+                    if ($this->isDirty('fulfillment_status') && (
+                        $current->status === 'canceled'
+                        || $current->getRawOriginal('fulfillment_status') !== $this->getRawOriginal('fulfillment_status')
+                    )) {
+                        throw new \DomainException('O status do pedido mudou. Atualize antes de continuar.');
+                    }
                     $dirty = collect($this->getDirty())->except([...self::FULFILLMENT_FIELDS, 'updated_at']);
                     if ($dirty->isNotEmpty()) {
                         throw new \DomainException('Na atualização de atendimento só os campos de fulfillment/contato/handoff podem mudar.');

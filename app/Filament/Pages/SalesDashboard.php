@@ -4,15 +4,16 @@ namespace App\Filament\Pages;
 
 use App\Models\Category;
 use App\Models\Product;
-use App\Models\Sale;
 use App\Models\SaleItem;
+use App\Services\Reports\SalesActivityService;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
-use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Database\Eloquent\Builder;
 
 class SalesDashboard extends Page
 {
+    private const PERIOD_DAYS = 12;
+
     protected static ?string $title = 'Dashboard de Vendas';
     protected static ?string $navigationLabel = 'Dashboard de Vendas';
     protected static string|null|\BackedEnum $navigationIcon = Heroicon::OutlinedPresentationChartLine;
@@ -39,18 +40,15 @@ class SalesDashboard extends Page
 
     private function buildDashboard(): array
     {
-        $confirmedSales = Sale::query()
-            ->where('status', 'confirmed')
-            ->where('payment_status', Sale::PAYMENT_PAID);
-
-        $totalSales = (clone $confirmedSales)->count();
-        $totalRevenue = Sale::sumNetReceived($confirmedSales);
-        $ticketMedio = $totalSales > 0 ? $totalRevenue / $totalSales : 0.0;
+        $activity = app(SalesActivityService::class);
+        $today = $activity->today();
+        $start = $today->subDays(self::PERIOD_DAYS - 1);
+        $confirmed = $activity->confirmedSales($start, $today);
+        $items = SaleItem::query()->whereIn('sale_id', (clone $confirmed)->select('sales.id'));
         $productsTotal = Product::query()->count();
 
-        [$salesLabels, $salesValues] = $this->salesByDay();
-        [$topProductLabels, $topProductValues] = $this->topProducts();
-        [$categoryLabels, $categoryValues] = $this->categoryDistribution();
+        [$topProductLabels, $topProductValues] = $this->topProducts($items);
+        [$categoryLabels, $categoryValues] = $this->categoryDistribution($items);
 
         $lowStockCount = Product::query()
             ->whereColumn('stock', '<=', 'min_stock')
@@ -82,18 +80,16 @@ class SalesDashboard extends Page
 
         return [
             'meta' => [
-                'updated_at' => Carbon::now()->format('d/m/Y H:i'),
+                'updated_at' => now(config('app.business_timezone'))->format('d/m/Y H:i'),
+                'period_days' => self::PERIOD_DAYS,
             ],
             'kpis' => [
-                'total_sales' => $totalRevenue,
-                'ticket' => $ticketMedio,
+                'sales' => $activity->salesTotals($confirmed),
+                'payments' => $activity->paymentTotals($activity->payments($start, $today)),
                 'products_total' => $productsTotal,
             ],
             'charts' => [
-                'sales' => [
-                    'labels' => $salesLabels,
-                    'values' => $salesValues,
-                ],
+                'sales' => $activity->paymentTrend($today, self::PERIOD_DAYS),
                 'top_products' => [
                     'labels' => $topProductLabels,
                     'values' => $topProductValues,
@@ -107,7 +103,7 @@ class SalesDashboard extends Page
                     'values' => [$highStockCount, $lowStockCount],
                 ],
             ],
-            'products' => $this->productInsights(),
+            'products' => $this->productInsights($items),
             'stock' => [
                 'low' => $lowStockList,
                 'high' => $highStockList,
@@ -115,39 +111,10 @@ class SalesDashboard extends Page
         ];
     }
 
-    private function salesByDay(): array
+    private function topProducts(Builder $items): array
     {
-        $start = Carbon::now()->subDays(11)->startOfDay();
-        $end = Carbon::now()->endOfDay();
-
-        $sales = Sale::query()
-            ->selectRaw('DATE(created_at) as date, SUM(total) as total')
-            ->where('status', 'confirmed')
-            ->where('payment_status', Sale::PAYMENT_PAID)
-            ->whereBetween('created_at', [$start, $end])
-            ->groupBy('date')
-            ->orderBy('date')
-            ->pluck('total', 'date')
-            ->map(fn ($value) => (float) $value);
-
-        $labels = [];
-        $values = [];
-
-        for ($i = 0; $i < 12; $i++) {
-            $day = $start->copy()->addDays($i);
-            $key = $day->toDateString();
-            $labels[] = $day->format('d/m');
-            $values[] = (float) ($sales[$key] ?? 0);
-        }
-
-        return [$labels, $values];
-    }
-
-    private function topProducts(): array
-    {
-        $rows = SaleItem::query()
-            ->select('product_id', DB::raw('SUM(quantity) as qty'))
-            ->whereHas('sale', fn ($query) => $query->where('status', 'confirmed')->where('payment_status', Sale::PAYMENT_PAID))
+        $rows = (clone $items)
+            ->selectRaw('product_id, SUM(quantity) AS qty')
             ->groupBy('product_id')
             ->orderByDesc('qty')
             ->limit(6)
@@ -165,14 +132,11 @@ class SalesDashboard extends Page
         return [$labels, $values];
     }
 
-    private function categoryDistribution(): array
+    private function categoryDistribution(Builder $items): array
     {
-        $rows = SaleItem::query()
-            ->select('products.category_id', DB::raw('SUM(sale_items.total_price) as total'))
+        $rows = (clone $items)
+            ->selectRaw('products.category_id, SUM(sale_items.total_price) AS total')
             ->join('products', 'sale_items.product_id', '=', 'products.id')
-            ->join('sales', 'sale_items.sale_id', '=', 'sales.id')
-            ->where('sales.status', 'confirmed')
-            ->where('sales.payment_status', Sale::PAYMENT_PAID)
             ->groupBy('products.category_id')
             ->orderByDesc('total')
             ->get();
@@ -194,21 +158,19 @@ class SalesDashboard extends Page
         return [$labels, $values];
     }
 
-    private function productInsights(): array
+    private function productInsights(Builder $items): array
     {
-        $mostSoldRow = SaleItem::query()
-            ->select('product_id', DB::raw('SUM(quantity) as qty'))
-            ->whereHas('sale', fn ($query) => $query->where('status', 'confirmed')->where('payment_status', Sale::PAYMENT_PAID))
+        $mostSoldRow = (clone $items)
+            ->selectRaw('product_id, SUM(quantity) AS qty')
             ->groupBy('product_id')
             ->orderByDesc('qty')
             ->with('product:id,name')
             ->first();
 
-        $featuredRow = SaleItem::query()
-            ->select('product_id', DB::raw('SUM(total_price) as revenue'))
-            ->whereHas('sale', fn ($query) => $query->where('status', 'confirmed')->where('payment_status', Sale::PAYMENT_PAID))
+        $featuredRow = (clone $items)
+            ->selectRaw('product_id, SUM(total_price) AS total')
             ->groupBy('product_id')
-            ->orderByDesc('revenue')
+            ->orderByDesc('total')
             ->with('product:id,name')
             ->first();
 
@@ -230,7 +192,7 @@ class SalesDashboard extends Page
             ],
             'featured' => [
                 'name' => $featuredRow?->product?->name ?? '—',
-                'value' => (float) ($featuredRow?->revenue ?? 0),
+                'value' => (float) ($featuredRow?->total ?? 0),
             ],
         ];
     }

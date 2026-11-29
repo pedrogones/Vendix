@@ -3,8 +3,17 @@
 namespace App\Filament\Pages;
 
 use App\Models\Sale;
+use App\Models\SalePayment;
+use App\Services\Sales\RecordSalePaymentService;
+use App\Services\Stocks\CancelSaleService;
+use DomainException;
+use Filament\Actions\Action;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Support\Icons\Heroicon;
 
 class ChatOrders extends Page
@@ -40,17 +49,16 @@ class ChatOrders extends Page
      */
     public function getOrdersProperty(): array
     {
-        $query = Sale::query()
+        $query = Sale::query()->chatOrders()
             ->with(['items.product'])
-            ->where('origin', 'chatbot')
-            ->where('status', 'confirmed')
             ->orderByDesc('needs_human_help')
             ->orderByDesc('id');
 
         if ($this->filter === 'help') {
-            $query->where('needs_human_help', true);
+            $query->where('status', 'confirmed')->where('needs_human_help', true);
         } elseif ($this->filter === 'open') {
-            $query->whereNotIn('fulfillment_status', [Sale::FULFILLMENT_COMPLETED, Sale::FULFILLMENT_CANCELED]);
+            $query->where('status', 'confirmed')
+                ->whereNotIn('fulfillment_status', [Sale::FULFILLMENT_COMPLETED, Sale::FULFILLMENT_CANCELED]);
         }
 
         return $query->limit(50)->get()->all();
@@ -79,22 +87,94 @@ class ChatOrders extends Page
 
             return;
         }
-        $sale->updateFulfillment(['fulfillment_status' => $next]);
+        try {
+            $sale->updateFulfillment(['fulfillment_status' => $next]);
+        } catch (DomainException $exception) {
+            Notification::make()->title($exception->getMessage())->warning()->send();
+
+            return;
+        }
+
         Notification::make()->title('Status atualizado para '.Sale::FULFILLMENT_STATUS_LABELS[$next].'.')->success()->send();
     }
 
-    public function cancelFulfillment(int $saleId): void
+    public function recordPaymentAction(): Action
     {
-        $this->authorizeManage();
-        $sale = $this->findChatSale($saleId);
-        $sale->updateFulfillment(['fulfillment_status' => Sale::FULFILLMENT_CANCELED]);
-        Notification::make()->title('Atendimento do pedido cancelado.')->success()->send();
+        return Action::make('recordPayment')
+            ->label('Registrar pagamento')
+            ->modalDescription(function (array $arguments): string {
+                $sale = $this->findChatSale((int) ($arguments['saleId'] ?? 0));
+
+                return 'Valor do pedido '.$sale->orderNumber().' · R$ '.number_format((float) $sale->total, 2, ',', '.');
+            })
+            ->modalSubmitActionLabel('Registrar pagamento')
+            ->schema([
+                Select::make('method')
+                    ->label('Meio de pagamento')
+                    ->options(SalePayment::METHOD_LABELS)
+                    ->in(SalePayment::METHODS)
+                    ->required()
+                    ->live(),
+                TextInput::make('amount_tendered')
+                    ->label('Valor recebido em dinheiro')
+                    ->prefix('R$')
+                    ->numeric()
+                    ->minValue(0)
+                    ->step(0.01)
+                    ->placeholder('Valor exato do pedido')
+                    ->visible(fn (Get $get): bool => $get('method') === 'cash'),
+            ])
+            ->action(function (Action $action, array $arguments, array $data): void {
+                $this->authorizeManage();
+                $sale = $this->findChatSale((int) ($arguments['saleId'] ?? 0));
+                $payment = ['method' => $data['method'], 'amount' => $sale->total];
+
+                if ($data['method'] === 'cash' && filled($data['amount_tendered'] ?? null)) {
+                    $payment['amount_tendered'] = $data['amount_tendered'];
+                }
+
+                try {
+                    app(RecordSalePaymentService::class)->record($sale, [$payment]);
+                } catch (DomainException $exception) {
+                    Notification::make()->title($exception->getMessage())->danger()->send();
+                    $action->halt();
+                }
+
+                Notification::make()->title('Pagamento registrado.')->success()->send();
+            });
+    }
+
+    public function cancelOrderAction(): Action
+    {
+        return Action::make('cancelOrder')
+            ->label('Cancelar pedido')
+            ->color('danger')
+            ->modalDescription('O cancelamento devolve o estoque e registra o estorno dos valores recebidos.')
+            ->modalSubmitActionLabel('Cancelar pedido')
+            ->schema([
+                Textarea::make('reason')->label('Motivo do cancelamento')->required()->maxLength(255),
+            ])
+            ->action(function (Action $action, array $arguments, array $data): void {
+                $this->authorizeManage();
+                $sale = $this->findChatSale((int) ($arguments['saleId'] ?? 0));
+
+                try {
+                    app(CancelSaleService::class)->cancel($sale, trim($data['reason']));
+                } catch (DomainException $exception) {
+                    Notification::make()->title($exception->getMessage())->danger()->send();
+                    $action->halt();
+                }
+
+                Notification::make()->title('Pedido cancelado. Estoque devolvido.')->success()->send();
+            });
     }
 
     public function clearHumanHelp(int $saleId): void
     {
         $this->authorizeManage();
         $sale = $this->findChatSale($saleId);
+        abort_unless($sale->status === 'confirmed', 404);
+
         $sale->updateFulfillment([
             'needs_human_help' => false,
             'human_help_note' => null,
@@ -104,15 +184,11 @@ class ChatOrders extends Page
 
     private function authorizeManage(): void
     {
-        abort_unless(auth()->user()?->can('manage-chat-orders'), 403);
+        abort_unless(auth()->user()?->can(['view-chat-orders', 'manage-chat-orders']), 403);
     }
 
     private function findChatSale(int $saleId): Sale
     {
-        return Sale::query()
-            ->whereKey($saleId)
-            ->where('origin', 'chatbot')
-            ->where('status', 'confirmed')
-            ->firstOrFail();
+        return Sale::query()->chatOrders()->findOrFail($saleId);
     }
 }

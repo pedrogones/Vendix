@@ -3,10 +3,12 @@
 namespace App\Services\Sales;
 
 use App\Exceptions\CartPriceChangedException;
+use App\Exceptions\DeliveryQuoteChangedException;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Services\Cart\CartService;
 use App\Services\Chatbot\ConversationStateService;
+use App\Services\Delivery\DeliveryQuoteService;
 use App\Services\Products\ProductPricingService;
 use App\Services\Stocks\ConfirmSaleService;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -17,6 +19,7 @@ class ChatbotCheckoutService
     public function __construct(
         private readonly CartService $cartService,
         private readonly ConversationStateService $stateService,
+        private readonly DeliveryQuoteService $deliveryQuotes,
     ) {}
 
     /**
@@ -24,7 +27,8 @@ class ChatbotCheckoutService
      *     buyer_name:string,
      *     buyer_phone:string,
      *     fulfillment_type:string,
-     *     delivery_address:?string,
+     *     delivery_address?:?string,
+     *     delivery_neighborhood?:?string,
      *     needs_human_help?:bool,
      *     human_help_note?:?string
      * }  $checkout
@@ -44,10 +48,19 @@ class ChatbotCheckoutService
                 throw new \DomainException('Carrinho vazio. Adicione itens antes de confirmar o pedido.');
             }
 
-            $checkout = $this->normalizeCheckout($checkout ?: $this->checkoutFromState($sessionId));
+            $state = $this->stateService->get($sessionId);
+            $checkout = $this->normalizeCheckout($checkout ?: $state);
 
             try {
-                $sale = DB::transaction(function () use ($cart, $key, $checkout): Sale {
+                $sale = DB::transaction(function () use ($cart, $key, $checkout, $state): Sale {
+                    $delivery = null;
+                    if ($checkout['fulfillment_type'] === Sale::FULFILLMENT_DELIVERY) {
+                        $delivery = $this->deliveryQuotes->quote($checkout['delivery_neighborhood'], lockForUpdate: true);
+                        if ($state['delivery_quote'] !== $delivery || $state['quoted_cart_key'] !== $key) {
+                            throw new DeliveryQuoteChangedException('Confira a cotação atualizada antes de confirmar.');
+                        }
+                    }
+
                     $sale = Sale::create([
                         'origin' => 'chatbot',
                         'checkout_key' => $key,
@@ -55,6 +68,9 @@ class ChatbotCheckoutService
                         'buyer_phone' => $checkout['buyer_phone'],
                         'fulfillment_type' => $checkout['fulfillment_type'],
                         'delivery_address' => $checkout['delivery_address'],
+                        'delivery_fee' => ($delivery['fee_cents'] ?? 0) / 100,
+                        'delivery_neighborhood' => $delivery['neighborhood'] ?? null,
+                        'delivery_distance_km' => $delivery['distance_km'] ?? null,
                         'fulfillment_status' => Sale::FULFILLMENT_RECEIVED,
                         'needs_human_help' => $checkout['needs_human_help'],
                         'human_help_note' => $checkout['human_help_note'],
@@ -107,36 +123,13 @@ class ChatbotCheckoutService
     }
 
     /**
-     * @return array{
-     *     buyer_name:string,
-     *     buyer_phone:string,
-     *     fulfillment_type:string,
-     *     delivery_address:?string,
-     *     needs_human_help:bool,
-     *     human_help_note:?string
-     * }
-     */
-    private function checkoutFromState(string $sessionId): array
-    {
-        $state = $this->stateService->get($sessionId);
-
-        return [
-            'buyer_name' => (string) ($state['buyer_name'] ?? ''),
-            'buyer_phone' => (string) ($state['buyer_phone'] ?? ''),
-            'fulfillment_type' => (string) ($state['fulfillment_type'] ?? ''),
-            'delivery_address' => $state['delivery_address'] ?? null,
-            'needs_human_help' => (bool) ($state['needs_human_help'] ?? false),
-            'human_help_note' => $state['human_help_note'] ?? null,
-        ];
-    }
-
-    /**
      * @param  array<string,mixed>  $checkout
      * @return array{
      *     buyer_name:string,
      *     buyer_phone:string,
      *     fulfillment_type:string,
      *     delivery_address:?string,
+     *     delivery_neighborhood:?string,
      *     needs_human_help:bool,
      *     human_help_note:?string
      * }
@@ -147,6 +140,7 @@ class ChatbotCheckoutService
         $phone = Sale::normalizePhone((string) ($checkout['buyer_phone'] ?? ''));
         $type = (string) ($checkout['fulfillment_type'] ?? '');
         $address = trim((string) ($checkout['delivery_address'] ?? ''));
+        $neighborhood = trim((string) ($checkout['delivery_neighborhood'] ?? ''));
 
         if ($name === '' || mb_strlen($name) > 120) {
             throw new \DomainException('Informe o nome para contato (até 120 caracteres).');
@@ -159,6 +153,9 @@ class ChatbotCheckoutService
         }
         if ($type === Sale::FULFILLMENT_DELIVERY && ($address === '' || mb_strlen($address) > 255)) {
             throw new \DomainException('Informe o endereço de entrega (até 255 caracteres).');
+        }
+        if ($type === Sale::FULFILLMENT_DELIVERY && ($neighborhood === '' || mb_strlen($neighborhood) > 120)) {
+            throw new DeliveryQuoteChangedException('Informe o bairro para calcular o frete.');
         }
 
         $note = isset($checkout['human_help_note']) ? trim((string) $checkout['human_help_note']) : null;
@@ -174,6 +171,7 @@ class ChatbotCheckoutService
             'buyer_phone' => $phone,
             'fulfillment_type' => $type,
             'delivery_address' => $type === Sale::FULFILLMENT_DELIVERY ? $address : null,
+            'delivery_neighborhood' => $type === Sale::FULFILLMENT_DELIVERY ? $neighborhood : null,
             'needs_human_help' => (bool) ($checkout['needs_human_help'] ?? false),
             'human_help_note' => $note,
         ];
@@ -189,6 +187,7 @@ class ChatbotCheckoutService
             'sale_id' => (int) $sale->id,
             'order_number' => $sale->orderNumber(),
             'total' => (float) $sale->total,
+            'delivery_fee' => (float) $sale->delivery_fee,
             'buyer_phone' => (string) $sale->buyer_phone,
             'public_token' => (string) $sale->public_token,
             'fulfillment_type' => (string) $sale->fulfillment_type,

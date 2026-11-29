@@ -17,26 +17,33 @@ class CancelSaleService
             throw new \DomainException('Informe o motivo do cancelamento (até 255 caracteres).');
         }
         DB::transaction(function () use ($sale, $reason): void {
-            $locked = Sale::query()->lockForUpdate()->with(['items', 'returns.items'])->findOrFail($sale->id);
+            $locked = Sale::query()->lockForUpdate()->with(['items', 'returns.items', 'exchanges.items'])->findOrFail($sale->id);
             if ($locked->status !== 'confirmed') {
                 throw new \DomainException('Apenas vendas confirmadas podem ser canceladas.');
-            }
-            if ($locked->payment_status === Sale::PAYMENT_REFUNDED) {
-                throw new \DomainException('Esta venda já foi estornada.');
             }
             if ($locked->payment_status === Sale::PAYMENT_PAID) {
                 app(RecordSalePaymentService::class)->refundAll($locked);
             }
-            foreach ($locked->items()->orderBy('product_id')->orderBy('id')->get() as $item) {
+            $stockToRestore = [];
+            foreach ($locked->items as $item) {
                 $remaining = $locked->remainingQuantityForItem($item);
-                if ($remaining <= 0) {
-                    continue;
+                if ($remaining > 0) {
+                    $stockToRestore[$item->product_id] = ($stockToRestore[$item->product_id] ?? 0) + $remaining;
                 }
-                $product = Product::query()->lockForUpdate()->find($item->product_id);
+            }
+            foreach ($locked->exchanges as $exchange) {
+                foreach ($exchange->items as $item) {
+                    $stockToRestore[$item->product_id] = ($stockToRestore[$item->product_id] ?? 0) + $item->quantity;
+                }
+            }
+
+            ksort($stockToRestore);
+            foreach ($stockToRestore as $productId => $quantity) {
+                $product = Product::query()->lockForUpdate()->find($productId);
                 if (! $product) {
                     throw new \DomainException('Produto da venda não encontrado para devolução.');
                 }
-                app(StockService::class)->in($product, $remaining, 'return', $locked, mb_substr('Cancelamento: '.$reason, 0, 255));
+                app(StockService::class)->in($product, $quantity, 'return', $locked, mb_substr('Cancelamento: '.$reason, 0, 255));
             }
             $locked->refresh();
             $locked->transitionTo('canceled', [

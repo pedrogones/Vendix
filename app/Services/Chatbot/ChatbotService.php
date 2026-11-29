@@ -2,9 +2,14 @@
 
 namespace App\Services\Chatbot;
 
+use App\Exceptions\CartPriceChangedException;
+use App\Exceptions\DeliveryQuoteChangedException;
+use App\Exceptions\DeliveryQuoteUnavailableException;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Services\Cart\CartService;
+use App\Services\Delivery\DeliveryQuoteService;
+use App\Services\Products\ProductPricingService;
 use App\Services\Sales\ChatbotCheckoutService;
 use App\Services\Sales\ChatOrderLookupService;
 use Illuminate\Support\Collection;
@@ -19,6 +24,8 @@ class ChatbotService
         private readonly ProductRuleService $productRules,
         private readonly CartService $cartService,
         private readonly ChatbotCheckoutService $checkoutService,
+        private readonly DeliveryQuoteService $deliveryQuotes,
+        private readonly ProductPricingService $pricing,
     ) {}
 
     /**
@@ -50,11 +57,12 @@ class ChatbotService
             'awaiting_contact',
             'awaiting_fulfillment_type',
             'awaiting_delivery_address',
+            'awaiting_delivery_neighborhood',
             'awaiting_status_lookup',
         ];
 
         if (in_array($state['step'], $checkoutSteps, true) && $this->isCancelNavigation($message)) {
-            if (in_array($state['step'], ['awaiting_contact', 'awaiting_fulfillment_type', 'awaiting_delivery_address', 'awaiting_confirmation', 'awaiting_status_lookup'], true)) {
+            if (in_array($state['step'], ['awaiting_contact', 'awaiting_fulfillment_type', 'awaiting_delivery_address', 'awaiting_delivery_neighborhood', 'awaiting_confirmation', 'awaiting_status_lookup'], true)) {
                 $this->stateService->clearCheckoutDraft($sessionId);
             } else {
                 $this->stateService->clearPending($sessionId);
@@ -80,11 +88,21 @@ class ChatbotService
         }
 
         if ($state['step'] === 'awaiting_fulfillment_type') {
-            return $this->handleAwaitingFulfillmentType($sessionId, $message, $state);
+            return $this->handleAwaitingFulfillmentType($sessionId, $message);
         }
 
         if ($state['step'] === 'awaiting_delivery_address') {
-            return $this->handleAwaitingDeliveryAddress($sessionId, $message, $state);
+            return $this->handleAwaitingDeliveryAddress($sessionId, $message);
+        }
+
+        if ($state['step'] === 'awaiting_delivery_neighborhood') {
+            if (Str::lower($message) === 'retirada') {
+                return $this->handleAwaitingFulfillmentType($sessionId, $message);
+            }
+
+            $this->stateService->update($sessionId, ['delivery_neighborhood' => $message]);
+
+            return $this->promptFinalConfirmation($sessionId);
         }
 
         if ($state['step'] === 'awaiting_confirmation') {
@@ -523,16 +541,6 @@ class ChatbotService
 
         $state = $this->stateService->get($sessionId);
         if (filled($state['buyer_name']) && filled($state['buyer_phone']) && filled($state['fulfillment_type'])) {
-            if ($state['fulfillment_type'] === Sale::FULFILLMENT_DELIVERY && blank($state['delivery_address'])) {
-                $this->stateService->update($sessionId, ['step' => 'awaiting_delivery_address']);
-
-                return $this->buildResponse(
-                    'awaiting_delivery_address',
-                    'Para entrega, informe o endereco completo (rua, numero, bairro). Digite voltar para cancelar.',
-                    $sessionId
-                );
-            }
-
             return $this->promptFinalConfirmation($sessionId);
         }
 
@@ -574,31 +582,40 @@ class ChatbotService
     }
 
     /**
-     * @param  array<string,mixed>  $state
      * @return array{intent:string,message:string,meta:array<string,mixed>}
      */
-    private function handleAwaitingFulfillmentType(string $sessionId, string $message, array $state): array
+    private function handleAwaitingFulfillmentType(string $sessionId, string $message): array
     {
         $normalized = (string) Str::of($message)->lower()->ascii()->trim();
         if (Str::contains($normalized, ['retirada', 'buscar', 'retiro', 'loja'])) {
             $this->stateService->update($sessionId, [
                 'fulfillment_type' => Sale::FULFILLMENT_PICKUP,
                 'delivery_address' => null,
+                'delivery_neighborhood' => null,
+                'delivery_quote' => null,
+                'quoted_cart_key' => null,
             ]);
 
             return $this->promptFinalConfirmation($sessionId);
         }
         if (Str::contains($normalized, ['entrega', 'delivery', 'enviar', 'mandar'])) {
+            if (! $this->deliveryQuotes->hasCoverage()) {
+                return $this->buildResponse(
+                    'awaiting_fulfillment_type',
+                    'A entrega está indisponível no momento. Digite retirada para buscar na loja.',
+                    $sessionId
+                );
+            }
+
             $this->stateService->update($sessionId, [
                 'fulfillment_type' => Sale::FULFILLMENT_DELIVERY,
-                'step' => 'awaiting_delivery_address',
+                'delivery_address' => null,
+                'delivery_neighborhood' => null,
+                'delivery_quote' => null,
+                'quoted_cart_key' => null,
             ]);
 
-            return $this->buildResponse(
-                'awaiting_delivery_address',
-                'Informe o endereco completo para entrega (rua, numero, bairro). Digite voltar para cancelar.',
-                $sessionId
-            );
+            return $this->promptFinalConfirmation($sessionId);
         }
 
         return $this->buildResponse(
@@ -609,22 +626,24 @@ class ChatbotService
     }
 
     /**
-     * @param  array<string,mixed>  $state
      * @return array{intent:string,message:string,meta:array<string,mixed>}
      */
-    private function handleAwaitingDeliveryAddress(string $sessionId, string $message, array $state): array
+    private function handleAwaitingDeliveryAddress(string $sessionId, string $message): array
     {
-        $address = trim($message);
-        if ($address === '' || mb_strlen($address) < 8 || mb_strlen($address) > 255) {
+        if (Str::lower($message) === 'retirada') {
+            return $this->handleAwaitingFulfillmentType($sessionId, $message);
+        }
+
+        if (mb_strlen($message) < 8 || mb_strlen($message) > 255) {
             return $this->buildResponse(
                 'awaiting_delivery_address',
-                'Endereco invalido. Informe rua, numero e bairro (ate 255 caracteres).',
+                'Informe rua e número, com complemento se houver (até 255 caracteres).',
                 $sessionId
             );
         }
 
         $this->stateService->update($sessionId, [
-            'delivery_address' => $address,
+            'delivery_address' => $message,
         ]);
 
         return $this->promptFinalConfirmation($sessionId);
@@ -633,27 +652,74 @@ class ChatbotService
     /**
      * @return array{intent:string,message:string,meta:array<string,mixed>}
      */
-    private function promptFinalConfirmation(string $sessionId): array
+    private function promptFinalConfirmation(string $sessionId, string $intent = 'order_confirm', string $notice = ''): array
     {
         $state = $this->stateService->get($sessionId);
         $cart = $this->cartService->get($sessionId);
         $typeLabel = Sale::FULFILLMENT_TYPE_LABELS[$state['fulfillment_type']] ?? (string) $state['fulfillment_type'];
-        $addressLine = $state['fulfillment_type'] === Sale::FULFILLMENT_DELIVERY
-            ? ' Endereco: '.$state['delivery_address'].'.'
-            : '';
+        $delivery = null;
+        $addressLine = '';
+        if ($state['fulfillment_type'] === Sale::FULFILLMENT_DELIVERY) {
+            if (blank($state['delivery_address'])) {
+                $this->stateService->update($sessionId, ['step' => 'awaiting_delivery_address']);
 
-        $this->stateService->update($sessionId, ['step' => 'awaiting_confirmation']);
+                return $this->buildResponse(
+                    'awaiting_delivery_address',
+                    'Informe rua e número, com complemento se houver. Digite retirada para buscar na loja.',
+                    $sessionId
+                );
+            }
+            if (blank($state['delivery_neighborhood']) || mb_strlen($state['delivery_neighborhood']) > 120) {
+                return $this->promptDeliveryNeighborhood($sessionId);
+            }
+
+            try {
+                $delivery = $this->deliveryQuotes->quote($state['delivery_neighborhood']);
+            } catch (DeliveryQuoteUnavailableException $exception) {
+                return $this->promptDeliveryNeighborhood($sessionId, $exception->getMessage());
+            }
+
+            $addressLine = sprintf(' Endereço: %s · %s.', $state['delivery_address'], $delivery['neighborhood']);
+        }
+        $deliveryFee = ($delivery['fee_cents'] ?? 0) / 100;
+        $total = ($this->pricing->cents($cart['subtotal']) + ($delivery['fee_cents'] ?? 0)) / 100;
+
+        $this->stateService->update($sessionId, [
+            'step' => 'awaiting_confirmation',
+            'delivery_quote' => $delivery,
+            'quoted_cart_key' => $cart['checkout_key'],
+        ]);
 
         return $this->buildResponse(
-            'order_confirm',
+            $intent,
             sprintf(
-                '%s Contato: %s (%s). Modalidade: %s.%s Digite SIM para confirmar, NAO para cancelar, ou voltar.',
+                '%s%s Contato: %s (%s). Modalidade: %s.%s%s Total: %s. Digite SIM para confirmar ou NÃO para cancelar.',
+                $notice === '' ? '' : $notice.' ',
                 $this->buildCartSummaryText($cart),
                 $state['buyer_name'],
                 $state['buyer_phone'],
                 $typeLabel,
-                $addressLine
+                $addressLine,
+                $delivery === null ? '' : ' Frete: '.$this->productRules->formatCurrency($deliveryFee).'.',
+                $this->productRules->formatCurrency($total)
             ),
+            $sessionId,
+            ['delivery_fee' => $deliveryFee, 'order_total' => $total]
+        );
+    }
+
+    private function promptDeliveryNeighborhood(string $sessionId, string $notice = ''): array
+    {
+        $this->stateService->update($sessionId, [
+            'step' => 'awaiting_delivery_neighborhood',
+            'delivery_neighborhood' => null,
+            'delivery_quote' => null,
+            'quoted_cart_key' => null,
+        ]);
+
+        return $this->buildResponse(
+            'awaiting_delivery_neighborhood',
+            trim($notice.' Informe o bairro para calcular o frete ou digite retirada para buscar na loja.'),
             $sessionId
         );
     }
@@ -664,6 +730,10 @@ class ChatbotService
      */
     private function handleAwaitingConfirmation(string $sessionId, string $message, array $state): array
     {
+        if ($state['fulfillment_type'] === Sale::FULFILLMENT_DELIVERY && Str::lower($message) === 'retirada') {
+            return $this->handleAwaitingFulfillmentType($sessionId, $message);
+        }
+
         if ($this->isAffirmative($message)) {
             try {
                 $order = $this->checkoutService->finalize($sessionId);
@@ -680,12 +750,14 @@ class ChatbotService
                         'sale_id' => $order['sale_id'],
                         'order_number' => $order['order_number'],
                         'public_token' => $order['public_token'],
+                        'delivery_fee' => $order['delivery_fee'],
+                        'order_total' => $order['total'],
                     ]
                 );
-            } catch (\App\Exceptions\CartPriceChangedException $exception) {
-                $this->stateService->update($sessionId, ['step' => 'awaiting_confirmation']);
-
-                return $this->buildResponse('order_price_changed', $exception->getMessage().' '.$this->buildCartSummaryText($this->cartService->get($sessionId)).' Digite SIM para confirmar ou NAO para cancelar.', $sessionId);
+            } catch (CartPriceChangedException|DeliveryQuoteChangedException $exception) {
+                return $this->promptFinalConfirmation($sessionId, 'order_price_changed', $exception->getMessage());
+            } catch (DeliveryQuoteUnavailableException $exception) {
+                return $this->promptDeliveryNeighborhood($sessionId, $exception->getMessage());
             } catch (\DomainException $exception) {
                 $this->stateService->update($sessionId, ['step' => 'idle']);
 
@@ -803,7 +875,7 @@ class ChatbotService
             }
         }
 
-        $phone = env('COMPANY_PHONE', 'telefone nao informado');
+        $phone = config('app.company.phone') ?? 'telefone nao informado';
 
         return $this->buildResponse(
             'human_help',
@@ -821,7 +893,7 @@ class ChatbotService
         $fulfillment = Sale::FULFILLMENT_STATUS_LABELS[$sale->fulfillment_status] ?? (string) $sale->fulfillment_status;
         $type = Sale::FULFILLMENT_TYPE_LABELS[$sale->fulfillment_type] ?? (string) $sale->fulfillment_type;
         $payment = Sale::PAYMENT_STATUS_LABELS[$sale->payment_status] ?? (string) $sale->payment_status;
-        $help = $sale->needs_human_help ? ' Atendimento humano solicitado.' : '';
+        $help = $sale->status === 'confirmed' && $sale->needs_human_help ? ' Atendimento humano solicitado.' : '';
 
         return sprintf(
             'Pedido %s: atendimento "%s" (%s). Pagamento: %s. Total %s.%s',
@@ -857,13 +929,13 @@ class ChatbotService
      */
     private function handleDeliveryInfo(string $sessionId): array
     {
-        $phone = env('COMPANY_PHONE', 'telefone nao informado');
-        $address = env('COMPANY_ADDRESS', 'endereco nao informado');
+        $phone = config('app.company.phone') ?? 'telefone nao informado';
+        $address = config('app.company.address') ?? 'endereco nao informado';
 
         return $this->buildResponse(
             'delivery_info',
             sprintf(
-                'Para entrega e prazo, confirme seu endereco no atendimento oficial (%s). Retirada: %s.',
+                'Para consultar o frete, finalize o carrinho e informe seu endereço e bairro. Atendimento da loja: %s. Retirada: %s.',
                 $phone,
                 $address
             ),
@@ -876,7 +948,7 @@ class ChatbotService
      */
     private function handlePaymentInfo(string $sessionId): array
     {
-        $phone = env('COMPANY_PHONE', 'telefone nao informado');
+        $phone = config('app.company.phone') ?? 'telefone nao informado';
 
         return $this->buildResponse(
             'payment_info',

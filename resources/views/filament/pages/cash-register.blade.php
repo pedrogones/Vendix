@@ -3,6 +3,7 @@
         $session = $this->session;
         $summary = $this->summary ?? [];
         $recent = $summary['recent'] ?? collect();
+        $timezone = config('app.business_timezone');
     @endphp
 
     @once
@@ -76,12 +77,25 @@
         <header class="cr-head">
             <div>
                 <h1>Caixa</h1>
-                <p>Abertura, sangria/suprimento e fechamento com conferência do dinheiro em gaveta. Pix e cartão não entram no saldo físico.</p>
+                <p>Confira os lançamentos de venda do dia e o dinheiro na gaveta da sessão aberta.</p>
             </div>
             @if ($session)
-                <span class="cr-badge">Aberto desde {{ $session->opened_at?->format('d/m H:i') }}</span>
+                <span class="cr-badge">Aberto desde {{ $session->opened_at?->timezone($timezone)->format('d/m H:i') }}</span>
             @endif
         </header>
+
+        <section class="cr-card" aria-label="Lançamentos de venda do dia" style="margin-bottom:12px">
+            <h2>Lançamentos de venda de {{ $businessDate }}</h2>
+            <p class="cr-head" style="margin-bottom:10px;color:var(--cr-muted)">Todos os meios de pagamento e sessões.</p>
+            <div class="cr-kpis" style="margin-bottom:0">
+                @foreach (['received' => 'Recebido', 'refunded' => 'Estornado', 'net' => 'Recebido líquido'] as $key => $label)
+                    <article class="cr-kpi">
+                        <div class="label">{{ $label }}</div>
+                        <div class="value">R$ {{ number_format($dailyPayments[$key], 2, ',', '.') }}</div>
+                    </article>
+                @endforeach
+            </div>
+        </section>
 
         @if ($session)
             <section class="cr-kpis" aria-label="Resumo do caixa">
@@ -90,7 +104,7 @@
                     <div class="value">R$ {{ number_format($summary['opening_amount'] ?? 0, 2, ',', '.') }}</div>
                 </article>
                 <article class="cr-kpi">
-                    <div class="label">Dinheiro das vendas</div>
+                    <div class="label">Dinheiro líquido da sessão</div>
                     <div class="value">R$ {{ number_format(($summary['cash_payments'] ?? 0) - ($summary['cash_refunds'] ?? 0), 2, ',', '.') }}</div>
                 </article>
                 <article class="cr-kpi">
@@ -129,7 +143,7 @@
                             <div class="cr-row">
                                 <div>
                                     <strong>{{ \App\Models\CashMovement::TYPE_LABELS[$movement->type] ?? $movement->type }}</strong>
-                                    <span>{{ $movement->reason }} · {{ $movement->created_at?->format('d/m H:i') }}</span>
+                                    <span>{{ $movement->reason }} · {{ $movement->created_at?->timezone($timezone)->format('d/m H:i') }}</span>
                                 </div>
                                 <div class="cr-amount {{ $movement->type === 'out' ? 'out' : 'in' }}">
                                     {{ $movement->type === 'out' ? '−' : '+' }} R$ {{ number_format($movement->amount, 2, ',', '.') }}
@@ -195,7 +209,7 @@
                         @forelse ($recent as $item)
                             <div class="cr-row">
                                 <div>
-                                    <strong>#{{ $item->id }} · {{ $item->closed_at?->format('d/m/Y H:i') }}</strong>
+                                    <strong>#{{ $item->id }} · {{ $item->closed_at?->timezone($timezone)->format('d/m/Y H:i') }}</strong>
                                     <span>
                                         Esperado R$ {{ number_format($item->expected_cash, 2, ',', '.') }}
                                         · Contado R$ {{ number_format($item->counted_cash, 2, ',', '.') }}

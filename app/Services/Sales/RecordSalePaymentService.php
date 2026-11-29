@@ -17,6 +17,9 @@ class RecordSalePaymentService
             if ($locked->status !== 'confirmed') {
                 throw new \DomainException('Só é possível registrar recebimento em venda confirmada.');
             }
+            if ($locked->origin === 'chatbot' && $locked->fulfillment_status === Sale::FULFILLMENT_CANCELED) {
+                throw new \DomainException('Não é possível receber o pagamento de um pedido cancelado.');
+            }
             if ($locked->payment_status === Sale::PAYMENT_PAID) {
                 throw new \DomainException('Esta venda já está paga.');
             }
@@ -27,7 +30,7 @@ class RecordSalePaymentService
                 throw new \DomainException('Informe ao menos um recebimento.');
             }
 
-            $sessionId = app(CashSessionService::class)->currentOpen()?->id;
+            $sessionId = app(CashSessionService::class)->currentOpen(lockForUpdate: true)?->id;
             $pricing = app(ProductPricingService::class);
             $totalCents = $pricing->cents($locked->total);
             $sumCents = 0;
@@ -96,7 +99,7 @@ class RecordSalePaymentService
                 throw new \DomainException('Recebimento adicional só se aplica a venda paga.');
             }
 
-            $sessionId = app(CashSessionService::class)->currentOpen()?->id;
+            $sessionId = app(CashSessionService::class)->currentOpen(lockForUpdate: true)?->id;
             SalePayment::query()->create([
                 'sale_id' => $locked->id,
                 'cash_session_id' => $sessionId,
@@ -138,7 +141,7 @@ class RecordSalePaymentService
                 throw new \DomainException('Estorno maior que o valor líquido recebido.');
             }
 
-            $sessionId = app(CashSessionService::class)->currentOpen()?->id;
+            $sessionId = app(CashSessionService::class)->currentOpen(lockForUpdate: true)?->id;
             SalePayment::query()->create([
                 'sale_id' => $locked->id,
                 'cash_session_id' => $sessionId,
@@ -172,7 +175,8 @@ class RecordSalePaymentService
             }
 
             $pricing = app(ProductPricingService::class);
-            $sessionId = app(CashSessionService::class)->currentOpen()?->id;
+            $sessionId = app(CashSessionService::class)->currentOpen(lockForUpdate: true)?->id;
+            $remainingCents = $locked->amountPaidCents();
             $refundPoolByMethod = [];
             foreach ($locked->payments->where('type', 'refund') as $refund) {
                 $method = (string) $refund->method;
@@ -187,21 +191,23 @@ class RecordSalePaymentService
                     $refundPoolByMethod[$method] -= $already;
                     $paymentCents -= $already;
                 }
-                if ($paymentCents <= 0) {
+                $refundCents = min($paymentCents, $remainingCents);
+                if ($refundCents <= 0) {
                     continue;
                 }
 
                 SalePayment::query()->create([
                     'sale_id' => $locked->id,
-                    'cash_session_id' => $sessionId ?? $payment->cash_session_id,
+                    'cash_session_id' => $sessionId,
                     'type' => 'refund',
                     'method' => $method,
-                    'amount' => $paymentCents / 100,
+                    'amount' => $refundCents / 100,
                     'amount_tendered' => null,
                     'change_amount' => 0,
                     'recorded_by' => auth()->id(),
                     'notes' => 'Estorno do recebimento #'.$payment->id,
                 ]);
+                $remainingCents -= $refundCents;
             }
 
             $locked->unsetRelation('payments');

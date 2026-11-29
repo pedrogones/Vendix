@@ -2,13 +2,11 @@
 
 namespace App\Filament\Pages;
 
-use App\Filament\Pages\SalesReport;
-use App\Filament\Pages\StartSale;
 use App\Filament\Resources\Products\ProductResource;
 use App\Filament\Resources\StockMovements\StockMovementResource;
 use App\Models\Product;
 use App\Models\Sale;
-use Carbon\Carbon;
+use App\Services\Reports\SalesActivityService;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
 
@@ -50,26 +48,12 @@ class ControlPanel extends Page
 
     private function buildData(): array
     {
-        $todayStart = Carbon::today()->startOfDay();
-        $todayEnd = Carbon::today()->endOfDay();
-
-        $monthStart = Carbon::now()->startOfMonth();
-        $monthEnd = Carbon::now()->endOfMonth();
-
-        $todaySalesQuery = Sale::query()
-            ->where('status', 'confirmed')
-            ->where('payment_status', Sale::PAYMENT_PAID)
-            ->whereBetween('created_at', [$todayStart, $todayEnd]);
-
-        $todayTotal = Sale::sumNetReceived($todaySalesQuery);
-        $todayCount = (int) (clone $todaySalesQuery)->count();
-        $todayTicket = $todayCount > 0 ? $todayTotal / $todayCount : 0.0;
-
-        $monthTotal = Sale::sumNetReceived(
-            Sale::query()
-                ->where('status', 'confirmed')
-                ->where('payment_status', Sale::PAYMENT_PAID)
-                ->whereBetween('created_at', [$monthStart, $monthEnd])
+        $activity = app(SalesActivityService::class);
+        $today = $activity->today();
+        $todaySales = $activity->salesTotals($activity->confirmedSales($today, $today));
+        $todayPayments = $activity->paymentTotals($activity->payments($today, $today));
+        $monthPayments = $activity->paymentTotals(
+            $activity->payments($today->startOfMonth(), $today)
         );
 
         $productsTotal = (int) Product::query()->count();
@@ -89,71 +73,38 @@ class ControlPanel extends Page
             ])
             ->all();
 
-        $recentSales = Sale::query()
+        $recentSales = $activity->confirmedSales()
             ->with(['client', 'user'])
-            ->where('status', 'confirmed')
-            ->where('payment_status', Sale::PAYMENT_PAID)
-            ->orderByDesc('created_at')
+            ->orderByDesc('confirmed_at')
+            ->orderByDesc('id')
             ->limit(6)
             ->get()
             ->map(fn (Sale $sale) => [
                 'id' => $sale->id,
                 'total' => (float) $sale->total,
-                'created_at' => $sale->created_at?->format('d/m H:i'),
+                'confirmed_at' => $sale->confirmed_at->timezone(config('app.business_timezone'))->format('d/m H:i'),
                 'client' => $sale->client?->cpf ?? 'Sem CPF',
                 'user' => $sale->user?->name ?? '—',
+                'status' => $sale->status,
             ])
             ->all();
 
-        [$trendLabels, $trendValues] = $this->salesTrend();
-
         return [
             'kpis' => [
-                'today_total' => $todayTotal,
-                'today_count' => $todayCount,
-                'today_ticket' => $todayTicket,
-                'month_total' => $monthTotal,
+                'today_sales' => $todaySales,
+                'today_payments' => $todayPayments,
+                'month_payments' => $monthPayments,
                 'products_total' => $productsTotal,
                 'low_stock' => $lowStockCount,
             ],
-            'trend' => [
-                'labels' => $trendLabels,
-                'values' => $trendValues,
-            ],
+            'trend' => $activity->paymentTrend($today, 7),
             'low_stock' => $lowStock,
             'recent_sales' => $recentSales,
             'meta' => [
-                'updated_at' => Carbon::now()->format('d/m/Y H:i'),
+                'updated_at' => now(config('app.business_timezone'))->format('d/m/Y H:i'),
             ],
         ];
     }
 
-    private function salesTrend(): array
-    {
-        $start = Carbon::now()->subDays(6)->startOfDay();
-        $end = Carbon::now()->endOfDay();
-
-        $sales = Sale::query()
-            ->selectRaw('DATE(created_at) as date, SUM(total) as total')
-            ->where('status', 'confirmed')
-            ->where('payment_status', Sale::PAYMENT_PAID)
-            ->whereBetween('created_at', [$start, $end])
-            ->groupBy('date')
-            ->orderBy('date')
-            ->pluck('total', 'date')
-            ->map(fn ($value) => (float) $value);
-
-        $labels = [];
-        $values = [];
-
-        for ($i = 0; $i < 7; $i++) {
-            $day = $start->copy()->addDays($i);
-            $key = $day->toDateString();
-            $labels[] = $day->format('d/m');
-            $values[] = (float) ($sales[$key] ?? 0);
-        }
-
-        return [$labels, $values];
-    }
 }
 

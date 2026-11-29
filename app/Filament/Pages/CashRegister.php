@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Models\CashMovement;
 use App\Models\CashSession;
 use App\Services\Cash\CashSessionService;
+use App\Services\Reports\SalesActivityService;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
@@ -56,6 +57,17 @@ class CashRegister extends Page
     public function mount(): void
     {
         $this->refreshSession();
+    }
+
+    protected function getViewData(): array
+    {
+        $activity = app(SalesActivityService::class);
+        $today = $activity->today();
+
+        return [
+            'dailyPayments' => $activity->paymentTotals($activity->payments($today, $today)),
+            'businessDate' => $today->format('d/m/Y'),
+        ];
     }
 
     public function refreshSession(): void

@@ -30,6 +30,7 @@
                 background:#fff7ed; color:#b45309; font-size:.7rem; font-weight:650;
             }
             .co-badge.help { background:#fef2f2; color:#b91c1c; }
+            .co-badge.paid { background:#dcfce7; color:#166534; }
             .co-actions { display:flex; flex-wrap:wrap; gap:8px; }
             .co-btn {
                 min-height:34px; padding:0 12px; border-radius:8px; border:1px solid #e4e4e7;
@@ -65,7 +66,10 @@
                         </div>
                         <div style="display:flex; gap:6px; flex-wrap:wrap;">
                             <span class="co-badge">{{ \App\Models\Sale::FULFILLMENT_STATUS_LABELS[$sale->fulfillment_status] ?? $sale->fulfillment_status }}</span>
-                            @if ($sale->needs_human_help)
+                            <span @class(['co-badge', 'paid' => $sale->payment_status === \App\Models\Sale::PAYMENT_PAID])>
+                                {{ \App\Models\Sale::PAYMENT_STATUS_LABELS[$sale->payment_status] ?? $sale->payment_status }}
+                            </span>
+                            @if ($sale->status === 'confirmed' && $sale->needs_human_help)
                                 <span class="co-badge help">Ajuda humana</span>
                             @endif
                         </div>
@@ -78,18 +82,28 @@
                     </div>
 
                     @if ($sale->fulfillment_type === 'delivery' && $sale->delivery_address)
-                        <div class="co-note">Entrega: {{ $sale->delivery_address }}</div>
+                        <div class="co-note">
+                            Entrega: {{ $sale->delivery_address }}
+                            @if ($sale->delivery_neighborhood)
+                                · {{ $sale->delivery_neighborhood }} · Frete R$ {{ number_format($sale->delivery_fee, 2, ',', '.') }}
+                            @endif
+                        </div>
                     @endif
                     @if ($sale->human_help_note)
                         <div class="co-note">{{ $sale->human_help_note }}</div>
                     @endif
 
-                    @if ($canManage)
+                    @if ($canManage && $sale->status === 'confirmed')
                         <div class="co-actions">
                             @if (! in_array($sale->fulfillment_status, ['completed', 'canceled'], true))
                                 <button type="button" class="co-btn primary" wire:click="advanceStatus({{ $sale->id }})" wire:loading.attr="disabled">Avançar status</button>
-                                <button type="button" class="co-btn" wire:click="cancelFulfillment({{ $sale->id }})" wire:confirm="Cancelar o atendimento deste pedido?">Cancelar atendimento</button>
                             @endif
+                            @if ($sale->payment_status === \App\Models\Sale::PAYMENT_UNPAID && $sale->fulfillment_status !== \App\Models\Sale::FULFILLMENT_CANCELED)
+                                <button type="button" class="co-btn" wire:click="mountAction('recordPayment', { saleId: {{ $sale->id }} })" wire:loading.attr="disabled">Registrar pagamento</button>
+                            @endif
+                            @can('cancel-sales')
+                                <button type="button" class="co-btn" wire:click="mountAction('cancelOrder', { saleId: {{ $sale->id }} })" wire:loading.attr="disabled">Cancelar pedido</button>
+                            @endcan
                             @if ($sale->needs_human_help)
                                 <button type="button" class="co-btn" wire:click="clearHumanHelp({{ $sale->id }})">Resolver handoff</button>
                             @endif

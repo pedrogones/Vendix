@@ -20,8 +20,8 @@ class ConfirmSaleService
             if ($items->isEmpty()) {
                 throw new \DomainException('A venda não possui itens para confirmar.');
             }
-            $totalCents = 0;
             $pricing = app(ProductPricingService::class);
+            $totalCents = $pricing->cents($locked->delivery_fee);
             foreach ($items as $item) {
                 $product = Product::query()->lockForUpdate()->find($item->product_id);
                 if (! $product || ! $product->is_active) {

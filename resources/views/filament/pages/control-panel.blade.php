@@ -1,14 +1,16 @@
 <x-filament-panels::page>
     @php
         $kpis = $data['kpis'] ?? [];
-        $trend = $data['trend'] ?? ['labels' => [], 'values' => []];
+        $trend = $data['trend'] ?? [];
         $lowStock = $data['low_stock'] ?? [];
         $recentSales = $data['recent_sales'] ?? [];
         $updatedAt = $data['meta']['updated_at'] ?? '-';
         $userName = auth()->user()?->name ?? 'Usuário';
         $urls = $urls ?? [];
         $lowStockCount = (int) ($kpis['low_stock'] ?? 0);
-        $todayCount = (int) ($kpis['today_count'] ?? 0);
+        $todaySales = $kpis['today_sales'];
+        $todayPayments = $kpis['today_payments'];
+        $monthPayments = $kpis['month_payments'];
     @endphp
 
     @once
@@ -336,7 +338,7 @@
         <header class="cp-head">
             <div>
                 <h1>Olá, {{ $userName }}</h1>
-                <p>Vendas recebidas, estoque e atalhos do dia. Valores de faturamento consideram só vendas confirmadas e pagas.</p>
+                <p>Vendas pela data da confirmação e valores pela data do lançamento.</p>
             </div>
             <div class="cp-updated">Atualizado {{ $updatedAt }}</div>
         </header>
@@ -362,19 +364,19 @@
 
         <section class="cp-kpis" aria-label="Indicadores">
             <article class="cp-kpi">
-                <div class="label">Recebido hoje</div>
-                <div class="value">R$ {{ number_format($kpis['today_total'] ?? 0, 2, ',', '.') }}</div>
-                <div class="hint">{{ $todayCount }} {{ $todayCount === 1 ? 'venda' : 'vendas' }}</div>
+                <div class="label">Recebido líquido hoje</div>
+                <div class="value">R$ {{ number_format($todayPayments['net'], 2, ',', '.') }}</div>
+                <div class="hint">R$ {{ number_format($todayPayments['received'], 2, ',', '.') }} recebidos · R$ {{ number_format($todayPayments['refunded'], 2, ',', '.') }} estornados</div>
             </article>
             <article class="cp-kpi">
-                <div class="label">Ticket médio</div>
-                <div class="value">R$ {{ number_format($kpis['today_ticket'] ?? 0, 2, ',', '.') }}</div>
-                <div class="hint">Hoje</div>
+                <div class="label">Vendas confirmadas hoje</div>
+                <div class="value">{{ $todaySales['count'] }}</div>
+                <div class="hint">Ticket médio de R$ {{ number_format($todaySales['ticket'], 2, ',', '.') }}</div>
             </article>
             <article class="cp-kpi">
-                <div class="label">Recebido no mês</div>
-                <div class="value">R$ {{ number_format($kpis['month_total'] ?? 0, 2, ',', '.') }}</div>
-                <div class="hint">Confirmadas e pagas</div>
+                <div class="label">Recebido líquido no mês</div>
+                <div class="value">R$ {{ number_format($monthPayments['net'], 2, ',', '.') }}</div>
+                <div class="hint">R$ {{ number_format($monthPayments['refunded'], 2, ',', '.') }} estornados</div>
             </article>
             <article class="cp-kpi">
                 <div class="label">Produtos</div>
@@ -406,11 +408,11 @@
         <div class="cp-main">
             <section class="cp-card">
                 <div class="cp-card-head">
-                    <h2>Recebido nos últimos 7 dias</h2>
+                    <h2>Lançamentos nos últimos 7 dias</h2>
                     <span>R$ por dia</span>
                 </div>
                 <div class="cp-chart">
-                    <canvas id="controlPanelTrend" aria-label="Gráfico de recebimentos"></canvas>
+                    <canvas id="controlPanelTrend" aria-label="Recebimentos e estornos por dia"></canvas>
                 </div>
             </section>
 
@@ -437,7 +439,7 @@
 
         <section class="cp-card" style="margin-top: 12px;">
             <div class="cp-card-head">
-                <h2>Últimas vendas recebidas</h2>
+                <h2>Últimas confirmações de venda</h2>
                 <span>Mais recentes</span>
             </div>
             <div class="cp-list">
@@ -445,12 +447,12 @@
                     <div class="cp-row">
                         <div class="meta">
                             <strong>#{{ $sale['id'] }} · {{ $sale['user'] }}</strong>
-                            <span>{{ $sale['client'] }} · {{ $sale['created_at'] }}</span>
+                            <span>{{ $sale['client'] }} · {{ $sale['confirmed_at'] }}@if ($sale['status'] === 'canceled') · Cancelada @endif</span>
                         </div>
                         <div class="amount">R$ {{ number_format($sale['total'] ?? 0, 2, ',', '.') }}</div>
                     </div>
                 @empty
-                    <div class="cp-empty">Ainda não há vendas recebidas para mostrar.</div>
+                    <div class="cp-empty">Ainda não há vendas confirmadas para mostrar.</div>
                 @endforelse
             </div>
         </section>
@@ -465,7 +467,8 @@
                 const dark = document.documentElement.classList.contains('dark');
                 return {
                     line: dark ? '#fbbf24' : '#b45309',
-                    fill: dark ? 'rgba(251, 191, 36, 0.14)' : 'rgba(180, 83, 9, 0.12)',
+                    received: dark ? '#4ade80' : '#15803d',
+                    refunded: dark ? '#f87171' : '#b91c1c',
                     tick: dark ? '#a1a1aa' : '#71717a',
                     grid: dark ? 'rgba(63, 63, 70, 0.8)' : 'rgba(228, 228, 231, 0.9)',
                 };
@@ -484,26 +487,29 @@
                     type: 'line',
                     data: {
                         labels: controlPanelTrend.labels || [],
-                        datasets: [{
-                            label: 'Recebido (R$)',
-                            data: controlPanelTrend.values || [],
-                            borderColor: colors.line,
-                            backgroundColor: colors.fill,
-                            fill: true,
+                        datasets: [
+                            ['received', 'Recebido', colors.received],
+                            ['refunded', 'Estornado', colors.refunded],
+                            ['net', 'Líquido', colors.line],
+                        ].map(([key, label, color]) => ({
+                            label,
+                            data: controlPanelTrend[key] || [],
+                            borderColor: color,
+                            backgroundColor: color,
                             tension: 0.3,
                             pointRadius: 3,
                             pointHoverRadius: 4,
                             borderWidth: 2,
-                        }],
+                        })),
                     },
                     options: {
                         responsive: true,
                         maintainAspectRatio: false,
                         plugins: {
-                            legend: { display: false },
+                            legend: { labels: { color: colors.tick } },
                             tooltip: {
                                 callbacks: {
-                                    label: (item) => ` R$ ${Number(item.raw || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
+                                    label: (item) => item.dataset.label + ' · ' + Number(item.raw || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }),
                                 },
                             },
                         },

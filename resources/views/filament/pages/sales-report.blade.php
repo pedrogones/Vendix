@@ -177,8 +177,9 @@
 
         <x-filament::section style="margin-top: .75rem" heading="Resumo">
             @php
-                $totals = $report['totals'] ?? ['sales' => 0, 'items' => 0, 'discount' => 0, 'revenue' => 0, 'ticket_medio' => 0];
+                $totals = $report['totals'];
                 $filters = $report['filters'] ?? [];
+                $timezone = config('app.business_timezone');
                 $start = $filters['start_date']?->format('d/m/Y');
                 $end = $filters['end_date']?->format('d/m/Y');
                 $periodLabel = ($start || $end) ? (($start ?? '...') . ' a ' . ($end ?? '...')) : 'Todo período';
@@ -194,9 +195,9 @@
 
             <div class="mt-4 report-summary">
                 <div class="summary-card">
-                    <div class="label">Vendas</div>
+                    <div class="label">Vendas confirmadas</div>
                     <div class="value">{{ $totals['sales'] }}</div>
-                    <div class="hint">Quantidade de pedidos</div>
+                    <div class="hint">Pela data da confirmação</div>
                 </div>
                 <div class="summary-card">
                     <div class="label">Itens</div>
@@ -209,15 +210,21 @@
                     <div class="hint">Total aplicado</div>
                 </div>
                 <div class="summary-card">
-                    <div class="label">Faturamento</div>
-                    <div class="value">R$ {{ number_format($totals['revenue'], 2, ',', '.') }}</div>
-                    <div class="hint">Receita confirmada</div>
+                    <div class="label">Valor confirmado</div>
+                    <div class="value">R$ {{ number_format($totals['confirmed_total'], 2, ',', '.') }}</div>
                 </div>
                 <div class="summary-card">
                     <div class="label">Ticket médio</div>
                     <div class="value">R$ {{ number_format($totals['ticket_medio'], 2, ',', '.') }}</div>
-                    <div class="hint">Média por venda</div>
+                    <div class="hint">Por venda confirmada</div>
                 </div>
+                @foreach (['received' => 'Recebido', 'refunded' => 'Estornado', 'net' => 'Recebido líquido'] as $key => $label)
+                    <div class="summary-card">
+                        <div class="label">{{ $label }}</div>
+                        <div class="value">R$ {{ number_format($totals[$key], 2, ',', '.') }}</div>
+                        <div class="hint">Pela data do lançamento</div>
+                    </div>
+                @endforeach
             </div>
         </x-filament::section>
 
@@ -248,7 +255,7 @@
                     <table class="report-table">
                         <thead>
                             <tr>
-                                <th>Data</th>
+                                <th>{{ $filters['status'] === 'draft' ? 'Criada em' : 'Confirmada em' }}</th>
                                 <th>Venda</th>
                                 <th>Cliente</th>
                                 <th>Vendedor</th>
@@ -261,7 +268,7 @@
                             @foreach ($report['sales'] as $sale)
                                 <tr>
                                     <td>
-                                        {{ $sale->created_at?->format('d/m/Y H:i') ?? '-' }}
+                                        {{ ($sale->confirmed_at ?? $sale->created_at)?->timezone($timezone)->format('d/m/Y H:i') ?? '-' }}
                                     </td>
                                     <td>#{{ $sale->id }}</td>
                                     <td>
@@ -271,7 +278,7 @@
                                         {{ $sale->user?->name ?? '-' }}
                                     </td>
                                     <td class="right">
-                                        {{ $sale->items->sum('quantity') }}
+                                        {{ (int) $sale->items_sum_quantity }}
                                     </td>
                                     <td class="right money">
                                         R$ {{ number_format($sale->total, 2, ',', '.') }}
@@ -294,6 +301,43 @@
                     Nenhuma venda encontrada para os filtros selecionados.
                 </div>
             @endif
+        </x-filament::section>
+
+        <x-filament::section style="margin-top: .75rem" heading="Recebimentos e estornos">
+            <p class="text-sm text-gray-500 dark:text-gray-400" style="margin-bottom: .75rem">
+                Os valores entram no dia do lançamento, inclusive quando a venda foi confirmada em outro dia.
+            </p>
+            <div class="overflow-x-auto report-table-wrap">
+                <table class="report-table">
+                    <thead>
+                        <tr>
+                            <th>Lançado em</th>
+                            <th>Venda</th>
+                            <th>Tipo</th>
+                            <th>Meio</th>
+                            <th>Caixa</th>
+                            <th class="right">Valor</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse ($report['payments'] as $payment)
+                            <tr>
+                                <td>{{ $payment->created_at->timezone($timezone)->format('d/m/Y H:i') }}</td>
+                                <td>#{{ $payment->sale_id }}</td>
+                                <td>{{ \App\Models\SalePayment::TYPE_LABELS[$payment->type] ?? $payment->type }}</td>
+                                <td>{{ \App\Models\SalePayment::METHOD_LABELS[$payment->method] ?? $payment->method }}</td>
+                                <td>{{ $payment->cash_session_id ? '#'.$payment->cash_session_id : '—' }}</td>
+                                <td class="right money">{{ $payment->type === 'refund' ? '− ' : '' }}R$ {{ number_format($payment->amount, 2, ',', '.') }}</td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="6">Nenhum lançamento encontrado no período.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+            <div class="mt-3">
+                {{ $report['payments']->links('pagination::tailwind') }}
+            </div>
         </x-filament::section>
     </div>
 </x-filament-panels::page>

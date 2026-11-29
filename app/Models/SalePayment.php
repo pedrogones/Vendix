@@ -9,6 +9,10 @@ class SalePayment extends Model
 {
     public const METHODS = ['cash', 'pix', 'card', 'other'];
 
+    public const LEGACY_IMPORT_NOTE = 'legado pré-recebimento';
+
+    public const TYPE_LABELS = ['payment' => 'Recebimento', 'refund' => 'Estorno'];
+
     public const METHOD_LABELS = [
         'cash' => 'Dinheiro',
         'pix' => 'Pix',

@@ -14,11 +14,9 @@ class ChatOrderLookupService
             return null;
         }
 
-        $sale = Sale::query()
+        $sale = Sale::query()->chatOrders()
             ->with(['items.product'])
             ->whereKey($id)
-            ->where('origin', 'chatbot')
-            ->where('status', 'confirmed')
             ->first();
 
         if (! $sale || Sale::normalizePhone((string) $sale->buyer_phone) !== $normalizedPhone) {
@@ -35,11 +33,9 @@ class ChatOrderLookupService
             return null;
         }
 
-        return Sale::query()
+        return Sale::query()->chatOrders()
             ->with(['items.product'])
             ->where('public_token', $token)
-            ->where('origin', 'chatbot')
-            ->where('status', 'confirmed')
             ->first();
     }
 
