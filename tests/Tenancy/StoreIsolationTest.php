@@ -3,12 +3,14 @@
 namespace Tests\Tenancy;
 
 use App\Filament\Central\Resources\StoreResource\Pages\CreateStore;
+use App\Filament\Pages\CustomizeStorefront;
 use App\Models\CentralAdmin;
 use App\Models\DeliveryParameter;
 use App\Models\DeliveryZone;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\Store;
+use App\Models\StorefrontThemeVersion;
 use App\Models\User;
 use App\Services\Cart\CartService;
 use App\Services\Cash\CashSessionService;
@@ -28,6 +30,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -167,6 +170,8 @@ class StoreIsolationTest extends TestCase
         $this->withCookie($secondName, $sessionId)->get($second->publicUrl('/admin/caixa'))
             ->assertRedirect($second->publicUrl('/admin/login'));
 
+        $this->verifyStorefrontThemes($manager, $first, $second);
+
         $second->update(['status' => Store::SUSPENDED]);
         $this->get($second->publicUrl())->assertNotFound();
         $this->get($first->publicUrl())->assertOk();
@@ -176,6 +181,99 @@ class StoreIsolationTest extends TestCase
         $this->artisan('vendix:migrate-stores', ['--force' => true])->assertSuccessful();
         $this->assertFalse(Schema::hasTable('products'));
         $this->assertFalse(tenancy()->initialized);
+    }
+
+    private function verifyStorefrontThemes(StoreManager $manager, Store $first, Store $second): void
+    {
+        config(['services.storefront_theme.api_key' => 'theme-test-key']);
+        $gemini = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent';
+        Http::fake([
+            $gemini => Http::sequence()
+                ->push($this->geminiThemeReply(['primary' => '#6D28D9', 'headline' => 'Mercado Roxo', 'offers_first' => false]))
+                ->push($this->geminiThemeReply(['primary' => 'red; } body { color: red'])),
+        ]);
+
+        $this->get($first->publicUrl('/admin/personalizar-vitrine'))->assertOk()->assertSee('Salvar rascunho');
+
+        [$editor, $stale] = $manager->inStore($first, function (): array {
+            Auth::setUser(User::query()->sole());
+            Filament::setCurrentPanel(Filament::getPanel('admin'));
+            $editor = Livewire::test(CustomizeStorefront::class)
+                ->set('prompt', 'Use roxo escuro e mostre primeiro o catálogo')
+                ->call('sendPrompt')->assertHasNoErrors()
+                ->assertSet('theme.primary', '#6D28D9')
+                ->assertSet('theme.headline', 'Mercado Roxo')
+                ->call('saveDraft')->assertHasNoErrors();
+            $this->assertSame(0, StorefrontThemeVersion::query()->count());
+
+            return [$editor, Livewire::test(CustomizeStorefront::class)->assertSet('theme.primary', '#6D28D9')];
+        });
+
+        Http::assertSent(fn ($request) => $request->url() === $gemini
+            && $request->hasHeader('x-goog-api-key', 'theme-test-key')
+            && isset($request['generationConfig']['responseFormat']['text']['schema']));
+        $preview = $editor->get('previewUrl');
+        $page = $this->get($first->publicUrl($preview))->assertOk()
+            ->assertSee('Mercado Roxo')->assertSee('#6D28D9')->assertHeader('X-Frame-Options', 'SAMEORIGIN');
+        $this->assertStringNotContainsString('<script>', $page->getContent());
+        $this->assertLessThan(
+            strpos($page->getContent(), 'id="ofertas"'),
+            strpos($page->getContent(), 'id="catalogo"'),
+        );
+        $this->get($first->publicUrl())->assertDontSee('Mercado Roxo');
+
+        $manager->inStore($first, function () use ($editor, $stale): void {
+            Auth::setUser(User::query()->sole());
+            $editor->call('publish')->assertHasNoErrors()->assertSet('publishedVersion', 1);
+            $stale->call('publish')->assertHasErrors('themeState');
+            $editor->set('prompt', 'Mude a cor')->call('sendPrompt')->assertHasErrors('prompt')
+                ->assertSet('theme.primary', '#6D28D9');
+            $this->assertSame(1, StorefrontThemeVersion::query()->count());
+        });
+        $this->get($first->publicUrl())->assertSee('Mercado Roxo')->assertSee('#6D28D9');
+        $this->get($second->publicUrl())->assertDontSee('Mercado Roxo')->assertDontSee('#6D28D9');
+
+        [$otherCookie, $otherSession] = $manager->inStore($second, function (): array {
+            $this->assertSame(0, StorefrontThemeVersion::query()->count());
+            session()->start();
+            session()->put(Auth::guard('web')->getName(), User::query()->sole()->id);
+            session()->save();
+
+            return [config('session.cookie'), session()->getId()];
+        });
+        $this->withCookie($otherCookie, $otherSession)->get($second->publicUrl($preview))->assertNotFound();
+
+        $manager->inStore($first, function () use ($editor): void {
+            Auth::setUser(User::query()->sole());
+            $editor->set('theme.headline', 'Mercado Novo')->call('publish')->assertHasNoErrors()->assertSet('publishedVersion', 2);
+        });
+        $this->get($first->publicUrl())->assertSee('Mercado Novo');
+
+        $manager->inStore($first, function () use ($editor): void {
+            Auth::setUser(User::query()->sole());
+            $editor->call('previewVersion', 1)->assertHasNoErrors()->assertSet('previewedVersion', 1);
+            $editor->call('restoreVersion', 1)->assertHasNoErrors()->assertSet('publishedVersion', 3);
+            $this->assertSame(1, StorefrontThemeVersion::query()->findOrFail(3)->restored_from_id);
+        });
+        $this->get($first->publicUrl())->assertSee('Mercado Roxo')->assertDontSee('Mercado Novo');
+
+        [$operatorCookie, $operatorSession] = $manager->inStore($second, function (): array {
+            $operator = User::factory()->create()->assignRole('Operador');
+            session()->start();
+            session()->put(Auth::guard('web')->getName(), $operator->id);
+            session()->save();
+
+            return [config('session.cookie'), session()->getId()];
+        });
+        $this->withCookie($operatorCookie, $operatorSession)->get($second->publicUrl('/admin/personalizar-vitrine'))->assertForbidden();
+    }
+
+    private function geminiThemeReply(array $changes): array
+    {
+        return ['candidates' => [['content' => ['parts' => [['text' => json_encode([
+            'message' => 'Preparei uma proposta para a sua prévia.',
+            'changes' => $changes,
+        ], JSON_THROW_ON_ERROR)]]]]]];
     }
 
     private function exerciseStore(string $label, int $stock): string

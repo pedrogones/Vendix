@@ -22,6 +22,9 @@ Route::get('/storage/{path}', function (string $path) {
 
 Route::middleware(RequireStore::class)->group(function (): void {
     Route::get('/vendix-preview', [VitrineController::class, 'index'])->name('vitrine.preview');
+    Route::get('/vitrine/previa/{token}', [VitrineController::class, 'preview'])
+        ->where('token', '[A-Za-z0-9]{48}')
+        ->name('storefront.theme.preview');
     Route::post('/chatbot/message', [ChatbotController::class, 'message'])
         ->middleware('throttle:chatbot')
         ->name('chatbot.message');

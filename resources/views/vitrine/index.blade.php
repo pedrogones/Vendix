@@ -6,7 +6,7 @@
     <meta name="csrf-token" content="{{ csrf_token() }}" />
     <title>{{ $company['name'] }} | Vitrine</title>
     <meta name="description" content="Catálogo da {{ $company['name'] }}. Peça pelo chat — retirada ou entrega." />
-    <meta name="theme-color" content="#2F5D50" />
+    <meta name="theme-color" content="{{ $theme['primary'] }}" />
     <link rel="icon" href="{{ asset_('assets/brand/logo-c.png') }}" type="image/png" />
     <link rel="icon" type="image/png" sizes="32x32" href="{{ asset_('assets/favicon-32x32.png') }}" />
     <link rel="apple-touch-icon" sizes="180x180" href="{{ asset_('assets/apple-touch-icon.png') }}" />
@@ -16,13 +16,14 @@
     <style>
         :root {
             color-scheme: light;
-            --papel: #F3F1EC;
-            --papel-2: #EAE6DE;
+            --papel: {{ $theme['background'] }};
+            --papel-2: color-mix(in srgb, var(--papel) 88%, #A89C83);
             --tinta: #1A1F16;
             --tinta-soft: #3D4538;
-            --folha: #2F5D50;
-            --folha-deep: #23483E;
-            --citrico: #D4A017;
+            --folha: {{ $theme['primary'] }};
+            --folha-deep: color-mix(in srgb, var(--folha) 77%, #06120E);
+            --citrico: {{ $theme['accent'] }};
+            --fonte-titulo: Fraunces, Georgia, serif;
             --borda: rgba(26, 31, 22, 0.12);
             --alerta: #8B3A2F;
             --radius: 14px;
@@ -36,11 +37,17 @@
             font-family: "DM Sans", system-ui, sans-serif;
             color: var(--tinta);
             background:
-                radial-gradient(ellipse 80% 50% at 10% -10%, rgba(47, 93, 80, 0.14), transparent 55%),
-                radial-gradient(ellipse 60% 40% at 100% 0%, rgba(212, 160, 23, 0.12), transparent 45%),
+                radial-gradient(ellipse 80% 50% at 10% -10%, color-mix(in srgb, var(--folha) 14%, transparent), transparent 55%),
+                radial-gradient(ellipse 60% 40% at 100% 0%, color-mix(in srgb, var(--citrico) 12%, transparent), transparent 45%),
                 var(--papel);
             min-height: 100vh;
         }
+
+        body[data-typeface="modern"] { --fonte-titulo: "DM Sans", system-ui, sans-serif; }
+        body[data-typeface="classic"] { --fonte-titulo: Georgia, serif; }
+        body[data-density="compact"] .hero { padding-bottom: 3.4rem; }
+        body[data-density="compact"] .section { padding-block: 0.65rem; }
+        body[data-density="compact"] .grid { gap: 0.55rem; }
 
         img { display: block; max-width: 100%; }
         button, input { font: inherit; }
@@ -85,7 +92,7 @@
             display: inline-flex;
             align-items: center;
             gap: 0.45rem;
-            font-family: Fraunces, Georgia, serif;
+            font-family: var(--fonte-titulo);
             font-weight: 700;
             font-size: 1.05rem;
             letter-spacing: -0.01em;
@@ -179,9 +186,9 @@
             inset: 0;
             z-index: -2;
             background:
-                radial-gradient(circle at 12% 20%, rgba(212, 160, 23, 0.28), transparent 42%),
-                radial-gradient(circle at 88% 10%, rgba(47, 93, 80, 0.55), transparent 38%),
-                linear-gradient(145deg, #16221d 0%, #2f5d50 48%, #121814 100%);
+                radial-gradient(circle at 12% 20%, color-mix(in srgb, var(--citrico) 28%, transparent), transparent 42%),
+                radial-gradient(circle at 88% 10%, color-mix(in srgb, var(--folha) 55%, transparent), transparent 38%),
+                linear-gradient(145deg, #16221d 0%, var(--folha) 48%, #121814 100%);
         }
 
         .hero__media::after {
@@ -222,7 +229,7 @@
         }
 
         .hero__brand {
-            font-family: Fraunces, Georgia, serif;
+            font-family: var(--fonte-titulo);
             font-weight: 700;
             font-size: clamp(2.15rem, 6vw, 3.35rem);
             line-height: 0.98;
@@ -275,7 +282,7 @@
 
         .hero-stat strong {
             display: block;
-            font-family: Fraunces, Georgia, serif;
+            font-family: var(--fonte-titulo);
             font-size: 1.35rem;
             font-weight: 600;
             color: #f7f4ee;
@@ -310,7 +317,7 @@
             color: var(--tinta);
         }
 
-        .btn--primary:hover { background: #e0b01f; }
+        .btn--primary:hover { background: color-mix(in srgb, var(--citrico) 88%, white); }
 
         .btn--ghost {
             background: transparent;
@@ -347,7 +354,7 @@
             inset: 0;
             display: grid;
             place-items: center;
-            font-family: Fraunces, Georgia, serif;
+            font-family: var(--fonte-titulo);
             font-size: clamp(1.6rem, 4vw, 2.2rem);
             font-weight: 600;
             letter-spacing: 0.04em;
@@ -366,7 +373,7 @@
         }
 
         .section__title {
-            font-family: Fraunces, Georgia, serif;
+            font-family: var(--fonte-titulo);
             font-size: clamp(1.45rem, 3vw, 1.85rem);
             font-weight: 600;
             margin: 0;
@@ -500,7 +507,7 @@
 
         .price-now {
             margin: 0.1rem 0 0;
-            font-family: Fraunces, Georgia, serif;
+            font-family: var(--fonte-titulo);
             font-size: 1.25rem;
             font-weight: 600;
             color: var(--folha);
@@ -649,7 +656,7 @@
 
         .site-footer strong {
             color: var(--tinta);
-            font-family: Fraunces, Georgia, serif;
+            font-family: var(--fonte-titulo);
             font-size: 1.1rem;
             font-weight: 600;
         }
@@ -730,7 +737,7 @@
         }
 
         .chat-panel__title {
-            font-family: Fraunces, Georgia, serif;
+            font-family: var(--fonte-titulo);
             font-size: 1.05rem;
             font-weight: 600;
         }
@@ -853,7 +860,7 @@
         }
     </style>
 </head>
-<body>
+<body data-typeface="{{ $theme['typeface'] }}" data-density="{{ $theme['density'] }}">
     <div class="topbar">
         <div class="wrap topbar__inner">
             <a href="#top" class="topbar__brand">
@@ -880,8 +887,10 @@
         <div class="wrap hero__content">
             <div class="hero__row">
                 <div>
-                    <h1 class="hero__brand">{{ $company['name'] }}</h1>
-                    <p class="hero__lead">Pedidos pelo chat · retirada ou entrega. Confira as ofertas e peça sem cadastro.</p>
+                    <h1 class="hero__brand">{{ $theme['headline'] ?? $company['name'] }}</h1>
+                    @if ($theme['description'])
+                        <p class="hero__lead">{{ $theme['description'] }}</p>
+                    @endif
                     <p class="hero__meta">
                         <span>{{ $company['phone'] }}</span>
                         <span>{{ $company['address'] }}</span>
@@ -914,32 +923,9 @@
     </header>
 
     <main>
-        <section class="section section--offers" id="ofertas">
-            <div class="wrap">
-                <div class="offers-panel">
-                    <div class="section__head">
-                        <h2 class="section__title section__title-row">
-                            <img src="{{ asset_('assets/brand/mark-b.png') }}" alt="" />
-                            Ofertas do dia
-                        </h2>
-                        <span class="section__hint">Toque para pedir</span>
-                    </div>
-
-                    @if ($promotionalProducts->isEmpty())
-                        <div class="offers-empty">Nenhuma promoção ativa no momento.</div>
-                    @else
-                        <div class="offers">
-                            @foreach ($promotionalProducts as $product)
-                                @include('vitrine.partials.product-card', [
-                                    'product' => $product,
-                                    'offerStrip' => true,
-                                ])
-                            @endforeach
-                        </div>
-                    @endif
-                </div>
-            </div>
-        </section>
+        @if ($theme['offers_first'])
+            @include('vitrine.partials.offers')
+        @endif
 
         <section class="section" id="catalogo">
             <div class="wrap">
@@ -995,6 +981,10 @@
                 </div>
             </div>
         </section>
+
+        @unless ($theme['offers_first'])
+            @include('vitrine.partials.offers')
+        @endunless
     </main>
 
     <footer class="site-footer">
@@ -1050,6 +1040,7 @@
         </form>
     </section>
 
+    @unless ($preview)
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             const PRODUCTS_PER_PAGE = 6;
@@ -1303,5 +1294,6 @@
             });
         });
     </script>
+    @endunless
 </body>
 </html>

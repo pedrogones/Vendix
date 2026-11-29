@@ -57,4 +57,9 @@ return [
         'log_response' => env('GEMINI_LOG_RESPONSE', false),
     ],
 
+    'storefront_theme' => [
+        'api_key' => env('GEMINI_THEME_API_KEY'),
+        'model' => env('GEMINI_THEME_MODEL', 'gemini-3.5-flash-lite'),
+    ],
+
 ];
