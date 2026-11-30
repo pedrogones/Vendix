@@ -5,17 +5,26 @@ namespace App\Filament\Pages;
 use App\Models\StorefrontBanner;
 use App\Services\Storefront\StoreSettingsService;
 use BackedEnum;
+use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Placeholder;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Forms\Concerns\InteractsWithForms;
+use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\HtmlString;
 use Livewire\Attributes\Locked;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
-use Livewire\WithFileUploads;
 use UnitEnum;
 
-class StoreSettingsPage extends Page
+class StoreSettingsPage extends Page implements HasForms
 {
-    use WithFileUploads;
+    use InteractsWithForms;
 
     protected static ?string $title = 'Configurações da loja';
 
@@ -32,43 +41,17 @@ class StoreSettingsPage extends Page
     #[Locked]
     public string $storeId;
 
-    public string $trade_name = '';
+    public ?array $data = [];
 
-    public ?string $legal_name = null;
+    public ?array $bannerData = [];
 
-    public ?string $cnpj = null;
-
-    public ?string $phone = null;
-
-    public ?string $address = null;
-
-    public ?string $city = null;
-
-    public ?string $hours = null;
-
-    public bool $pickup_enabled = true;
-
-    public ?string $delivery_text = null;
-
-    public ?string $instagram = null;
-
-    public ?string $facebook = null;
-
-    public ?string $legal_notice = null;
-
-    public ?string $hero_fallback = null;
-
-    public $logo = null;
-
-    public $favicon = null;
-
-    public $banner_image = null;
-
-    public ?string $banner_title = null;
-
-    public ?string $banner_subtitle = null;
-
-    public ?string $banner_link = null;
+    protected function getForms(): array
+    {
+        return [
+            'form',
+            'bannerForm',
+        ];
+    }
 
     public static function canAccess(): bool
     {
@@ -80,35 +63,108 @@ class StoreSettingsPage extends Page
         abort_unless(static::canAccess(), 403);
         $this->storeId = tenant('id');
         $row = $settings->current();
-        $this->fill($row->only([
+        $this->form->fill($row->only([
             'trade_name', 'legal_name', 'cnpj', 'phone', 'address', 'city', 'hours',
             'pickup_enabled', 'delivery_text', 'instagram', 'facebook', 'legal_notice', 'hero_fallback',
         ]));
+        $this->bannerForm->fill([]);
+    }
+
+    public function form(Schema $schema): Schema
+    {
+        return $schema
+            ->statePath('data')
+            ->components([
+                Section::make('Identidade da vitrine')
+                    ->columns(2)
+                    ->components([
+                        TextInput::make('trade_name')->label('Nome fantasia')->required()->maxLength(80),
+                        TextInput::make('legal_name')->label('Razão social')->maxLength(120),
+                        TextInput::make('cnpj')->label('CNPJ')->maxLength(20),
+                        TextInput::make('phone')->label('Telefone / WhatsApp')->maxLength(32),
+                        TextInput::make('address')->label('Endereço')->maxLength(180)->columnSpanFull(),
+                        TextInput::make('city')->label('Cidade')->maxLength(80),
+                        TextInput::make('hours')->label('Horário')->maxLength(120)->placeholder('Seg a sáb · 8h–20h'),
+                        TextInput::make('delivery_text')->label('Texto de entrega')->maxLength(240)->columnSpanFull(),
+                        Toggle::make('pickup_enabled')->label('Retirada no local')->inline(false),
+                        TextInput::make('hero_fallback')->label('Cor de fallback do hero')->placeholder('#6D28D9')->maxLength(7),
+                        TextInput::make('instagram')->label('Instagram (URL)')->url()->maxLength(180),
+                        TextInput::make('facebook')->label('Facebook (URL)')->url()->maxLength(180),
+                        Textarea::make('legal_notice')->label('Aviso jurídico / política')->maxLength(500)->rows(3)->columnSpanFull(),
+                        Placeholder::make('logo_atual')
+                            ->label('Logo atual')
+                            ->content(function (): HtmlString|string {
+                                $url = app(StoreSettingsService::class)->current()->logoUrl();
+
+                                return $url
+                                    ? new HtmlString('<img src="'.e($url).'" alt="" style="height:48px;width:auto;">')
+                                    : 'Nenhum arquivo';
+                            }),
+                        FileUpload::make('logo')
+                            ->label('Trocar logo')
+                            ->image()
+                            ->disk('public')
+                            ->visibility('public')
+                            ->storeFiles(false)
+                            ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp']),
+                        FileUpload::make('favicon')
+                            ->label('Favicon')
+                            ->image()
+                            ->disk('public')
+                            ->visibility('public')
+                            ->storeFiles(false)
+                            ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp']),
+                    ]),
+            ]);
+    }
+
+    public function bannerForm(Schema $schema): Schema
+    {
+        return $schema
+            ->statePath('bannerData')
+            ->components([
+                Section::make('Novo banner')
+                    ->description('Até 5 imagens. Sem banner, o hero usa a cor do tema ou o fallback.')
+                    ->columns(2)
+                    ->components([
+                        FileUpload::make('banner_image')
+                            ->label('Imagem')
+                            ->image()
+                            ->required()
+                            ->disk('public')
+                            ->visibility('public')
+                            ->storeFiles(false)
+                            ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
+                            ->columnSpanFull(),
+                        TextInput::make('banner_title')->label('Título')->maxLength(80),
+                        TextInput::make('banner_link')->label('Link')->maxLength(240)->placeholder('#catalogo'),
+                        TextInput::make('banner_subtitle')->label('Subtítulo')->maxLength(180)->columnSpanFull(),
+                    ]),
+            ]);
     }
 
     public function save(StoreSettingsService $settings): void
     {
         $this->authorizeEditor();
-        $settings->save($this->only([
-            'trade_name', 'legal_name', 'cnpj', 'phone', 'address', 'city', 'hours',
-            'pickup_enabled', 'delivery_text', 'instagram', 'facebook', 'legal_notice', 'hero_fallback',
-        ]), $this->logo instanceof TemporaryUploadedFile ? $this->logo : null, $this->favicon instanceof TemporaryUploadedFile ? $this->favicon : null);
-        $this->logo = null;
-        $this->favicon = null;
+        $state = $this->form->getState();
+        $settings->save($state, $this->uploaded($state['logo'] ?? null), $this->uploaded($state['favicon'] ?? null));
+        $this->data['logo'] = null;
+        $this->data['favicon'] = null;
         Notification::make()->success()->title('Configurações salvas')->send();
     }
 
     public function addBanner(StoreSettingsService $settings): void
     {
         $this->authorizeEditor();
-        $this->validate(['banner_image' => 'required']);
-        abort_unless($this->banner_image instanceof TemporaryUploadedFile, 422);
-        $settings->addBanner($this->banner_image, [
-            'title' => $this->banner_title,
-            'subtitle' => $this->banner_subtitle,
-            'link' => $this->banner_link,
+        $state = $this->bannerForm->getState();
+        $image = $this->uploaded($state['banner_image'] ?? null);
+        abort_unless($image instanceof TemporaryUploadedFile, 422);
+        $settings->addBanner($image, [
+            'title' => $state['banner_title'] ?? null,
+            'subtitle' => $state['banner_subtitle'] ?? null,
+            'link' => $state['banner_link'] ?? null,
         ]);
-        $this->reset('banner_image', 'banner_title', 'banner_subtitle', 'banner_link');
+        $this->bannerForm->fill([]);
         Notification::make()->success()->title('Banner publicado')->send();
     }
 
@@ -122,12 +178,25 @@ class StoreSettingsPage extends Page
     protected function getViewData(): array
     {
         $this->authorizeEditor();
-        $row = app(StoreSettingsService::class)->current();
 
         return [
-            'setting' => $row,
             'banners' => StorefrontBanner::query()->orderBy('sort')->orderBy('id')->get(),
         ];
+    }
+
+    private function uploaded(mixed $value): ?TemporaryUploadedFile
+    {
+        if ($value instanceof TemporaryUploadedFile) {
+            return $value;
+        }
+
+        if (is_array($value)) {
+            $first = reset($value);
+
+            return $first instanceof TemporaryUploadedFile ? $first : null;
+        }
+
+        return null;
     }
 
     private function authorizeEditor(): void
