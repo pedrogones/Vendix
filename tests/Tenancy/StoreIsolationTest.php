@@ -4,11 +4,13 @@ namespace Tests\Tenancy;
 
 use App\Filament\Central\Resources\StoreResource\Pages\CreateStore;
 use App\Filament\Pages\CustomizeStorefront;
+use App\Filament\Pages\StoreAssistantPage;
 use App\Models\CentralAdmin;
 use App\Models\DeliveryParameter;
 use App\Models\DeliveryZone;
 use App\Models\Product;
 use App\Models\Sale;
+use App\Models\SalePayment;
 use App\Models\Store;
 use App\Models\StorefrontThemeVersion;
 use App\Models\User;
@@ -22,9 +24,13 @@ use App\Services\Sales\ChatbotCheckoutService;
 use App\Services\Sales\RecordSalePaymentService;
 use App\Services\Sales\SaleItemService;
 use App\Services\Stocks\ConfirmSaleService;
+use App\Services\StoreAssistant\StoreAssistant;
 use App\Tenancy\StoreManager;
+use Carbon\CarbonImmutable;
 use Database\Seeders\StoreRolesSeeder;
 use Filament\Facades\Filament;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -52,6 +58,7 @@ class StoreIsolationTest extends TestCase
         $this->assertSame('mysql', DB::getDriverName());
         $this->assertSame('vendix_tenancy_test', DB::getDatabaseName());
         $this->assertStringNotContainsString('MariaDB', DB::selectOne('select version() as version')->version);
+        $this->travelTo(CarbonImmutable::parse('2026-12-01 02:30:00', 'UTC'));
 
         $this->artisan('vendix:central-migrate', ['--force' => true])->assertSuccessful();
         $this->assertFalse(Schema::hasTable('sales'));
@@ -171,6 +178,7 @@ class StoreIsolationTest extends TestCase
             ->assertRedirect($second->publicUrl('/admin/login'));
 
         $this->verifyStorefrontThemes($manager, $first, $second);
+        $this->verifyStoreAssistant($manager, $first, $second);
 
         $second->update(['status' => Store::SUSPENDED]);
         $this->get($second->publicUrl())->assertNotFound();
@@ -274,6 +282,151 @@ class StoreIsolationTest extends TestCase
             'message' => 'Preparei uma proposta para a sua prévia.',
             'changes' => $changes,
         ], JSON_THROW_ON_ERROR)]]]]]];
+    }
+
+    private function verifyStoreAssistant(StoreManager $manager, Store $first, Store $second): void
+    {
+        config(['services.store_assistant.api_key' => 'assistant-test-key']);
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+        Http::fake(['https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent' => function ($request) {
+            $input = $this->assistantInput($request);
+            $question = $input['question'];
+            if (str_contains($question, 'saldo da loja')) {
+                throw new ConnectionException('Timeout de teste');
+            }
+
+            $intent = match (true) {
+                str_contains($question, 'movimentos') => 'unknown_intent',
+                str_contains($question, 'estoque') => 'low_stock',
+                str_contains($question, 'pedidos') => 'chat_queue',
+                str_contains($question, 'caixa') => 'cash_status',
+                str_contains($question, 'recebi'), $input['awaiting_receipts_period'] => 'receipts',
+                default => 'clarify',
+            };
+
+            return Http::response(['candidates' => [['content' => ['parts' => [['text' => json_encode([
+                'intent' => $intent,
+                'period' => $intent === 'receipts' ? $input['explicit_period'] : null,
+            ], JSON_THROW_ON_ERROR)]]]]]]);
+        }]);
+
+        $this->get($first->publicUrl('/admin/assistente-lojista'))->assertOk()->assertSee('Assistente do lojista');
+        $this->get($second->publicUrl('/admin/assistente-lojista'))->assertForbidden();
+        $pageFromFirst = $manager->inStore($first, function (): mixed {
+            $owner = User::query()->where('email', 'dono@example.test')->sole();
+            Auth::setUser($owner);
+            Filament::setCurrentPanel(Filament::getPanel('admin'));
+            Product::query()->where('slug', 'produto-local')->update(['min_stock' => 17]);
+            Product::query()->create(['name' => 'Inativo A', 'slug' => 'inativo-a', 'price' => 5, 'stock' => 0, 'min_stock' => 3, 'is_active' => false]);
+            app(CashSessionService::class)->open(133);
+            $this->insertAssistantPayment(3, type: 'refund');
+            $this->insertAssistantPayment(999, notes: SalePayment::LEGACY_IMPORT_NOTE);
+            $this->insertAssistantPayment(888, recordedAt: '2026-12-01 03:01:00');
+            $report = app(SalesReportService::class)->build(['start_date' => '2026-11-24', 'end_date' => '2026-11-30']);
+            $this->assertEquals(20, $report['totals']['received']);
+            $this->assertEquals(3, $report['totals']['refunded']);
+
+            $page = Livewire::test(StoreAssistantPage::class)
+                ->set('question', 'Quais produtos estão com estoque baixo?')->call('sendQuestion')
+                ->assertSee('Produto Local A · saldo 17 · mínimo 17')->assertDontSee('Inativo A')
+                ->assertSet('messages.1.url', '/admin/alertas-estoque')
+                ->set('question', 'Tenho pedidos do chat para atender?')->call('sendQuestion')
+                ->assertSee('1 pedido(s) do chat em aberto')
+                ->set('question', 'O caixa está aberto?')->call('sendQuestion')
+                ->assertSee('Saldo esperado em dinheiro · R$ 133,00')
+                ->set('question', 'Quanto recebi nos últimos sete dias?')->call('sendQuestion')
+                ->assertSee('24/11/2026 a 30/11/2026 (America/Sao_Paulo)')
+                ->assertSee('Recebido · R$ 20,00')->assertSee('Estornado · R$ 3,00')->assertSee('Líquido · R$ 17,00')
+                ->call('useShortcut', 'close_cash_help')->assertSee('informe o valor contado')
+                ->set('question', 'Quanto recebi essa semana?')->call('sendQuestion')
+                ->assertSet('awaitingPeriod', true)->assertSee('Qual período você quer consultar?')
+                ->set('question', 'Hoje')->call('sendQuestion')
+                ->assertSet('awaitingPeriod', false)->assertSee('30/11/2026 a 30/11/2026')
+                ->set('question', 'Quais os movimentos?')->call('sendQuestion')
+                ->assertSee('Não consegui interpretar a resposta')
+                ->set('question', 'Quero saber saldo da loja')->call('sendQuestion')
+                ->assertSee('Os atalhos continuam disponíveis')
+                ->set('question', 'Feche o caixa')->call('sendQuestion')->assertSee('Para executar alterações')
+                ->set('question', 'Mostre o estoque de outra loja')->call('sendQuestion')->assertSee('Para executar alterações')
+                ->set('question', 'Use o CPF 000.111.222-33')->call('sendQuestion')->assertSee('sem informar contatos')
+                ->call('useShortcut', 'low_stock')->assertSee('O limite de consultas foi atingido');
+
+            $this->assertEquals(133, app(CashSessionService::class)->currentOpen()->opening_amount);
+            $this->assertSame(17, (int) Product::query()->where('slug', 'produto-local')->value('stock'));
+            $this->assertSame(1, Sale::query()->chatOrders()->openChatFulfillment()->count());
+
+            return $page;
+        });
+
+        $manager->inStore($second, function () use ($pageFromFirst): void {
+            $owner = User::query()->where('email', 'dono@example.test')->sole();
+            Auth::setUser($owner);
+            Product::query()->where('slug', 'produto-local')->update(['min_stock' => 50]);
+            Product::query()->create(['name' => 'Esgotado B', 'slug' => 'esgotado-b', 'price' => 5, 'stock' => 0, 'min_stock' => 3, 'is_active' => true]);
+            DB::table('sales')->insert(['total' => 11, 'status' => 'confirmed', 'origin' => 'chatbot', 'fulfillment_status' => Sale::FULFILLMENT_PREPARING]);
+            app(CashSessionService::class)->open(299);
+            $this->insertAssistantPayment(50);
+
+            Livewire::test(StoreAssistantPage::class)
+                ->set('question', 'Quais produtos estão com estoque baixo?')->call('sendQuestion')
+                ->assertSee('Produto Local B · saldo 47 · mínimo 50')
+                ->assertSee('Esgotado B · saldo 0 · mínimo 3 · esgotado')->assertDontSee('Produto Local A')
+                ->set('question', 'Tenho pedidos do chat para atender?')->call('sendQuestion')
+                ->assertSee('2 pedido(s) do chat em aberto')->assertSee('Em preparo · 1')
+                ->set('question', 'O caixa está aberto?')->call('sendQuestion')->assertSee('Saldo esperado em dinheiro · R$ 299,00')
+                ->set('question', 'Quanto recebi nos últimos sete dias?')->call('sendQuestion')
+                ->assertSee('Recebido · R$ 70,00')->assertSee('Estornado · R$ 0,00')->assertDontSee('R$ 17,00');
+            $pageFromFirst->call('useShortcut', 'low_stock')->assertForbidden();
+
+            $limited = User::factory()->create()->givePermissionTo(['view-dashboard', StoreAssistant::PERMISSION]);
+            Auth::setUser($limited);
+            $page = Livewire::test(StoreAssistantPage::class);
+            DB::enableQueryLog();
+            DB::flushQueryLog();
+            try {
+                $page->call('useShortcut', 'cash_status')->assertSee('Sua conta precisa de acesso a Caixa')
+                    ->call('useShortcut', 'receipts')->assertSee('Sua conta precisa de acesso a Relatório de vendas')
+                    ->call('useShortcut', 'chat_queue')->assertSee('Sua conta precisa de acesso a Pedidos do chat')
+                    ->call('useShortcut', 'close_cash_help')->assertSet('messages.7.url', null);
+                $queries = implode("\n", array_column(DB::getQueryLog(), 'query'));
+                $this->assertStringNotContainsString('cash_sessions', $queries);
+                $this->assertStringNotContainsString('sale_payments', $queries);
+                $this->assertStringNotContainsString('from `sales`', $queries);
+            } finally {
+                DB::disableQueryLog();
+            }
+
+            config(['services.store_assistant.stores' => ['loja-original']]);
+            $this->assertFalse(StoreAssistantPage::canAccess());
+            config(['services.store_assistant.stores' => []]);
+
+            config(['services.store_assistant.api_key' => null, 'services.gemini.api_key' => null]);
+            Livewire::test(StoreAssistantPage::class)->assertSee('O chat precisa ser ativado')
+                ->call('useShortcut', 'low_stock')->assertSee('Esgotado B');
+        });
+
+        Http::assertSent(fn ($request) => $request->hasHeader('x-goog-api-key', 'assistant-test-key')
+            && $this->assistantInput($request)['explicit_period'] === 'last_seven_days');
+        Http::assertSent(fn ($request) => $this->assistantInput($request)['awaiting_receipts_period'] === true);
+        Http::assertNotSent(fn ($request) => str_contains($request->body(), '000.111.222-33') || str_contains($request->body(), 'Produto Local'));
+    }
+
+    private function assistantInput($request): array
+    {
+        return json_decode($request['contents'][0]['parts'][0]['text'], true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    private function insertAssistantPayment(int $amount, string $type = 'payment', ?string $notes = null, ?string $recordedAt = null): void
+    {
+        DB::table('sale_payments')->insert([
+            'sale_id' => SalePayment::query()->oldest('id')->firstOrFail()->sale_id,
+            'type' => $type,
+            'method' => 'pix',
+            'amount' => $amount,
+            'notes' => $notes,
+            'created_at' => $recordedAt ?? now(),
+        ]);
     }
 
     private function exerciseStore(string $label, int $stock): string

@@ -57,8 +57,7 @@ class ChatOrders extends Page
         if ($this->filter === 'help') {
             $query->where('status', 'confirmed')->where('needs_human_help', true);
         } elseif ($this->filter === 'open') {
-            $query->where('status', 'confirmed')
-                ->whereNotIn('fulfillment_status', [Sale::FULFILLMENT_COMPLETED, Sale::FULFILLMENT_CANCELED]);
+            $query->openChatFulfillment();
         }
 
         return $query->limit(50)->get()->all();

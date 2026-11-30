@@ -204,6 +204,13 @@ class Sale extends Model
         return $query->where('origin', 'chatbot')->whereIn('status', ['confirmed', 'canceled']);
     }
 
+    public function scopeOpenChatFulfillment(Builder $query): Builder
+    {
+        return $query->where('status', 'confirmed')->whereNotIn('fulfillment_status', [
+            self::FULFILLMENT_COMPLETED, self::FULFILLMENT_CANCELED,
+        ]);
+    }
+
     protected function fulfillmentStatus(): Attribute
     {
         return Attribute::get(fn (?string $value): ?string => $this->origin === 'chatbot' && $this->status === 'canceled'

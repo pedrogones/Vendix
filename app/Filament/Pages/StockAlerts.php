@@ -44,9 +44,7 @@ class StockAlerts extends Page implements HasTable
     {
         $baseQuery = Product::query()->where('is_active', true);
 
-        $lowStockCount = (int) (clone $baseQuery)
-            ->whereColumn('stock', '<=', 'min_stock')
-            ->count();
+        $lowStockCount = (int) Product::query()->lowStock()->count();
 
         $outOfStockCount = (int) (clone $baseQuery)
             ->where('stock', '<=', 0)
@@ -146,8 +144,6 @@ class StockAlerts extends Page implements HasTable
 
     protected function getTableQuery(): Builder
     {
-        return Product::query()
-            ->where('is_active', true)
-            ->whereColumn('stock', '<=', 'min_stock');
+        return Product::query()->lowStock();
     }
 }

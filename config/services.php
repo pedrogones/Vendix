@@ -62,4 +62,10 @@ return [
         'model' => env('GEMINI_THEME_MODEL', 'gemini-3.5-flash-lite'),
     ],
 
+    'store_assistant' => [
+        'api_key' => env('GEMINI_ASSISTANT_API_KEY'),
+        'model' => env('GEMINI_ASSISTANT_MODEL', 'gemini-3.5-flash-lite'),
+        'stores' => array_values(array_filter(array_map('trim', explode(',', (string) env('VENDIX_ASSISTANT_STORES', ''))))),
+    ],
+
 ];
