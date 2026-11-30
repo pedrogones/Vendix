@@ -26,6 +26,7 @@ use App\Services\Sales\SaleItemService;
 use App\Services\Stocks\ConfirmSaleService;
 use App\Services\StoreAssistant\StoreAssistant;
 use App\Services\Storefront\StorefrontThemeService;
+use App\Tenancy\CpanelDatabaseProvisioner;
 use App\Tenancy\StoreManager;
 use Carbon\CarbonImmutable;
 use Database\Seeders\PilotStoresSeeder;
@@ -219,17 +220,18 @@ class StoreIsolationTest extends TestCase
         Http::preventStrayRequests();
         Http::fake([
             $endpoint.'list_databases' => Http::sequence()
-                ->push(['result' => ['status' => 1, 'data' => []]])
-                ->push(['result' => ['status' => 1, 'data' => [['database' => $database]]]]),
+                ->push(['status' => 1, 'data' => []])
+                ->push(['result' => ['status' => 1, 'data' => [['database' => $database]]]])
+                ->push('<html>Login do painel</html>', 200, ['Content-Type' => 'text/html; charset=utf-8']),
             $endpoint.'create_database*' => function (Request $request) use ($database, $databaseManager, $store) {
                 parse_str(parse_url($request->url(), PHP_URL_QUERY) ?? '', $query);
                 $this->assertSame(['name' => $database], $query);
                 $this->assertTrue($databaseManager->createDatabase($store));
 
-                return Http::response(['result' => ['status' => 1]]);
+                return Http::response(['status' => 1]);
             },
             $endpoint.'set_privileges_on_database*' => Http::sequence()
-                ->push(['result' => ['status' => 0, 'errors' => ['Falha ao atribuir acesso cpanel-qa-token']]])
+                ->push(['status' => 0, 'errors' => ['Falha ao atribuir acesso cpanel-qa-token']])
                 ->push(['result' => ['status' => 1]]),
         ]);
 
@@ -265,6 +267,14 @@ class StoreIsolationTest extends TestCase
             'privileges' => 'ALL PRIVILEGES',
         ], $grant);
         $this->assertFalse(tenancy()->initialized);
+
+        try {
+            app(CpanelDatabaseProvisioner::class)->databaseNames();
+            $this->fail('Uma página HTML com HTTP 200 não deve ser aceita como resposta da UAPI.');
+        } catch (RuntimeException $error) {
+            $this->assertStringContainsString('devolveu uma página HTML', $error->getMessage());
+            $this->assertStringNotContainsString('Login do painel', $error->getMessage());
+        }
     }
 
     private function verifyPilotSeeder(StoreManager $manager): void

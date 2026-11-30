@@ -63,11 +63,22 @@ class CpanelDatabaseProvisioner
             throw new RuntimeException('Falha na conexão HTTPS com o cPanel. Confira o endereço do painel, o certificado TLS e o acesso pela hospedagem.');
         }
 
-        $result = $response->json('result');
-        if (! $response->successful() || (int) ($result['status'] ?? 0) !== 1) {
+        $body = $response->json();
+        $result = $body['result'] ?? $body;
+        $status = $response->status();
+
+        if ($response->successful() && (! is_array($result) || ! array_key_exists('status', $result))) {
+            $contentType = strtolower((string) $response->header('Content-Type'));
+            $detail = str_contains($contentType, 'text/html') || str_starts_with(ltrim($response->body()), '<')
+                ? 'O endpoint devolveu uma página HTML. Confira o endereço HTTPS do cPanel e a autenticação da conta.'
+                : 'A resposta não contém o status da UAPI. Confira o endereço HTTPS do cPanel.';
+
+            throw new RuntimeException("UAPI Mysql::$action falhou (HTTP $status). $detail");
+        }
+
+        if (! $response->successful() || ! in_array($result['status'] ?? null, [1, '1'], true)) {
             $errors = array_filter((array) ($result['errors'] ?? []), 'is_string');
             $detail = str_replace($token, '[token removido]', implode(' ', $errors));
-            $status = $response->status();
 
             throw new RuntimeException("UAPI Mysql::$action falhou (HTTP $status). ".Str::limit($detail ?: 'Confira o endereço, o usuário e o token do cPanel.', 400));
         }

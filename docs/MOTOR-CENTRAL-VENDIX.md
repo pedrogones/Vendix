@@ -145,3 +145,5 @@ php artisan tinker --execute='dump(count(app(\App\Tenancy\CpanelDatabaseProvisio
 ```
 
 Com a consulta funcionando, retome `php artisan db:seed --class=PilotStoresSeeder --force` ou use **Tentar novamente** na Central para um cadastro com falha. Reinicie o worker se ele já estiver rodando para carregar a configuração atualizada.
+
+Se o teste informar que recebeu uma página HTML, confira se `VENDIX_CPANEL_URL` aponta para o próprio cPanel e se o token pertence à conta configurada. O Vendix verifica o `status` da UAPI no JSON antes de avançar para o provisionamento.
