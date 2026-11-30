@@ -33,6 +33,8 @@ class StorefrontRelease4bTest extends TestCase
 
     public function test_central_home_lists_plans_and_client_path(): void
     {
+        config(['app.company.phone' => '11988887777']);
+
         $this->get('/')->assertOk()
             ->assertSee('Como funciona')
             ->assertSee('Planos e pacotes')
@@ -40,8 +42,8 @@ class StorefrontRelease4bTest extends TestCase
             ->assertSee('Loja piloto')
             ->assertSee('Sob consulta')
             ->assertSee('Falar para ser cliente')
-            ->assertSee('mailto:'.config('mail.from.address'), false)
-            ->assertSee(rawurlencode('Quero abrir uma loja no Vendix'), false);
+            ->assertSee('https://wa.me/5511988887777', false)
+            ->assertSee(rawurlencode('Quero contratar o Motor Central e abrir uma loja.'), false);
         $this->assertGreaterThanOrEqual(3, PlatformPlan::query()->count());
     }
 

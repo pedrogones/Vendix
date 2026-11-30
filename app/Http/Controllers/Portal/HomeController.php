@@ -16,48 +16,69 @@ class HomeController extends Controller
 
         $scheme = parse_url((string) config('app.url'), PHP_URL_SCHEME) ?: 'https';
         $pilotHost = 'piloto-roxo.'.config('tenancy.store_domain');
-        $contact = (string) config('mail.from.address', 'contato@vendix.app');
+        $phone = is_array(config('app.company')) ? (config('app.company.phone') ?: null) : null;
+        $email = (string) config('mail.from.address', 'contato@vendix.app');
 
         return view('portal.product', [
             'plans' => $plans,
             'pilotUrl' => $scheme.'://'.$pilotHost.'/',
             'centralLogin' => url('/central/login'),
-            'contact' => $contact,
-            'contactMailto' => $this->commercialMailto($contact),
-            'planMailto' => fn (PlatformPlan $plan) => $this->commercialMailto($contact, $plan->name),
+            'contactChat' => $this->commercialChat($phone, $email),
+            'planChat' => fn (PlatformPlan $plan) => $this->commercialChat($phone, $email, $plan->name),
         ]);
     }
 
-    private function commercialMailto(string $to, ?string $planName = null): string
+    private function commercialChat(?string $phone, string $email, ?string $planName = null): string
     {
+        $message = $this->commercialMessage($planName);
+        $digits = $this->whatsappDigits($phone);
+
+        if ($digits) {
+            return 'https://wa.me/'.$digits.'?text='.rawurlencode($message);
+        }
+
         $subject = $planName
             ? "Pacote {$planName} — quero abrir uma loja no Vendix"
             : 'Quero abrir uma loja no Vendix';
 
+        return 'mailto:'.$email
+            .'?subject='.rawurlencode($subject)
+            .'&body='.rawurlencode($message);
+    }
+
+    private function commercialMessage(?string $planName = null): string
+    {
         $planLine = $planName
             ? "Tenho interesse no pacote {$planName}."
             : 'Vi os pacotes no site e quero combinar o que faz sentido para a operação.';
 
-        $body = <<<TXT
-Olá, equipe Vendix
-
-Quero contratar o Motor Central e abrir uma loja na plataforma.
+        return <<<TXT
+Olá, Vendix! Quero contratar o Motor Central e abrir uma loja.
 {$planLine}
 
 Nome da loja:
-Cidade / bairro:
+Cidade:
 O que vendemos:
-Já temos ponto físico? (sim/não):
-Quantas pessoas na operação:
-Telefone / WhatsApp:
+Já temos ponto físico?
+Telefone:
 
-Vi a loja piloto, o PDV e a vitrine. Podem me retornar com o próximo passo e o valor?
-
-Obrigado.
+Vi a loja piloto, o PDV e a vitrine. Podem me passar o próximo passo e o valor?
 TXT;
+    }
 
-        return 'mailto:'.$to
-            .'?subject='.rawurlencode($subject)
-            .'&body='.rawurlencode($body);
+    private function whatsappDigits(?string $phone): ?string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $phone) ?: '';
+        if ($digits === '') {
+            return null;
+        }
+        if (str_starts_with($digits, '55') && strlen($digits) >= 12) {
+            return $digits;
+        }
+        if (strlen($digits) >= 10) {
+            return '55'.$digits;
+        }
+
+        return null;
     }
 }
