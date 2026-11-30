@@ -57,14 +57,17 @@ class ClientAuthController extends Controller
 
     public function store(Request $request)
     {
+        $cpf = preg_replace('/\D+/', '', (string) $request->cpf);
+        $phone = preg_replace('/\D+/', '', (string) $request->input('phone', ''));
+        $request->merge(['cpf' => $cpf, 'phone' => $phone ?: null]);
+
         $request->validate([
             'name'     => 'required|string|max:255',
-            'cpf'      => 'required|string|unique:clients,cpf',
+            'cpf'      => 'required|string|size:11|unique:clients,cpf',
             'email'    => 'required|email|unique:users,email',
+            'phone'    => 'nullable|string|max:15',
             'password' => 'required|string|min:6',
         ]);
-
-        $cpf = $request->cpf;
 
         DB::beginTransaction();
         try {
@@ -77,6 +80,7 @@ class ClientAuthController extends Controller
             $cliente = Client::create([
                 'user_id' => $user->id,
                 'cpf'     => $cpf,
+                'phone'   => $phone ?: null,
                 'email'   => $request->email,
                 'status'  => 1,
             ]);

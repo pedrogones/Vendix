@@ -6,6 +6,7 @@ use App\Filament\Central\Resources\StoreResource\Pages\CreateStore;
 use App\Filament\Central\Resources\StoreResource\Pages\ListStores;
 use App\Jobs\PrepareStore;
 use App\Models\Store;
+use App\Support\BrMasks;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -34,8 +35,8 @@ class StoreResource extends Resource
                 ->required()->maxLength(63)->unique(),
             TextInput::make('owner_name')->label('Nome do responsável')->required()->maxLength(255),
             TextInput::make('owner_email')->label('E-mail do responsável')->email()->required()->maxLength(255),
-            TextInput::make('cnpj')->label('CNPJ')->maxLength(20),
-            TextInput::make('phone')->label('Telefone comercial')->tel()->maxLength(32),
+            BrMasks::cnpj(TextInput::make('cnpj')->label('CNPJ')),
+            BrMasks::phone(TextInput::make('phone')->label('Telefone comercial')),
             TextInput::make('address')->label('Endereço comercial')->maxLength(255)->columnSpanFull(),
         ]);
     }

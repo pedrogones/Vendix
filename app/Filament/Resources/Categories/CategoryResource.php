@@ -15,6 +15,7 @@ use Filament\Actions\ForceDeleteBulkAction;
 use Filament\Actions\RestoreAction;
 use Filament\Actions\RestoreBulkAction;
 use Filament\Actions\ViewAction;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -89,7 +90,15 @@ class CategoryResource extends BaseAclResource
 
                         Toggle::make('status')
                             ->label('Ativo')
-                            ->default(true)
+                            ->default(true),
+
+                        FileUpload::make('image_path')
+                            ->label('Foto da categoria')
+                            ->image()
+                            ->disk('public')
+                            ->directory('storefront/categories')
+                            ->visibility('public')
+                            ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp']),
             ]);
     }
 

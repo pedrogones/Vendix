@@ -83,6 +83,32 @@
     @endif
 
     <main class="wrap">
+        <section class="section" id="vai-de-que">
+            <h2 class="pick__title">Vai de quê hoje?</h2>
+            <div class="pick">
+                <a class="pick__card" href="#ofertas">
+                    <span class="pick__ico" aria-hidden="true">%</span>
+                    <strong>Ofertas</strong>
+                    <small>Promoções da casa</small>
+                </a>
+                <a class="pick__card" href="{{ route('vitrine.coupons') }}">
+                    <span class="pick__ico" aria-hidden="true">🎟️</span>
+                    <strong>Cupons</strong>
+                    <small>Desconto na sacola</small>
+                </a>
+                <a class="pick__card" href="{{ route('order-status.show') }}">
+                    <span class="pick__ico" aria-hidden="true">🧾</span>
+                    <strong>Pedidos</strong>
+                    <small>Consultar pelo telefone</small>
+                </a>
+                <a class="pick__card" href="#catalogo">
+                    <span class="pick__ico" aria-hidden="true">☰</span>
+                    <strong>Catálogo</strong>
+                    <small>Ver tudo da loja</small>
+                </a>
+            </div>
+        </section>
+
         <section class="section" id="como-pedir">
             <div class="paths">
                 <button type="button" class="path path--chat" id="path-chat">
@@ -124,16 +150,24 @@
                 <h2 class="section__title">Catálogo</h2>
                 <span class="section__hint" id="products-page-indicator">Página 1</span>
             </div>
-            <div class="rail" id="category-chips-container" role="group" aria-label="Categorias">
-                <button type="button" class="rail-item" data-category-chip="all" aria-pressed="true">
-                    <span class="rail-item__mark">*</span>Todas
-                </button>
-                @foreach ($categories as $category)
-                    <button type="button" class="rail-item" data-category-chip="item" data-category-id="{{ $category->id }}" aria-pressed="false">
-                        <span class="rail-item__mark">{{ \Illuminate\Support\Str::upper(\Illuminate\Support\Str::substr($category->name, 0, 1)) }}</span>
-                        {{ $category->name }}
+            <div class="rail-wrap">
+                <button type="button" class="rail-nav" id="rail-prev" aria-label="Categorias anteriores">‹</button>
+                <div class="rail" id="category-chips-container" role="group" aria-label="Categorias">
+                    <button type="button" class="rail-item" data-category-chip="all" aria-pressed="true">
+                        <span class="rail-item__mark">*</span>Todas
                     </button>
-                @endforeach
+                    @foreach ($categories as $category)
+                        <button type="button" class="rail-item" data-category-chip="item" data-category-id="{{ $category->id }}" aria-pressed="false">
+                            @if ($category->imageUrl())
+                                <img class="rail-item__img" src="{{ $category->imageUrl() }}" alt="">
+                            @else
+                                <span class="rail-item__mark">{{ \Illuminate\Support\Str::upper(\Illuminate\Support\Str::substr($category->name, 0, 1)) }}</span>
+                            @endif
+                            {{ $category->name }}
+                        </button>
+                    @endforeach
+                </div>
+                <button type="button" class="rail-nav" id="rail-next" aria-label="Mais categorias">›</button>
             </div>
             <div id="products-grid" class="grid">
                 @foreach ($products as $product)
@@ -222,6 +256,12 @@
         </header>
         <div class="cart-drawer__body" id="cart-items">Sacola vazia.</div>
         <div class="cart-foot">
+            <form id="cart-coupon-form" class="cart-coupon">
+                <label class="sr-only" for="cart-coupon-code">Cupom</label>
+                <input id="cart-coupon-code" name="code" type="text" maxlength="40" placeholder="Cupom" autocomplete="off" />
+                <button type="submit">Aplicar</button>
+            </form>
+            <p id="cart-coupon-msg" class="cart-coupon__msg"></p>
             <p id="cart-subtotal"></p>
             <button type="button" class="btn btn--primary" id="cart-checkout" style="width:100%">Fechar pedido no chat</button>
         </div>
@@ -263,6 +303,8 @@
             <button type="submit">Enviar</button>
         </form>
     </section>
+
+    @include('vitrine.partials.tabbar')
 
     @unless ($preview)
         @include('vitrine.partials.storefront-js')

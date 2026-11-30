@@ -19,7 +19,13 @@ class Category extends Model
         'context',
         'order',
         'status',
+        'image_path',
     ];
+
+    public function imageUrl(): ?string
+    {
+        return $this->image_path ? \Illuminate\Support\Facades\Storage::disk('public')->url($this->image_path) : null;
+    }
 
     public function parent(): BelongsTo
     {

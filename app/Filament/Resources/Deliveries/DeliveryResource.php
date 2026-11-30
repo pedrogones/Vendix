@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Deliveries;
 use App\Filament\Resources\BaseAclResource;
 use App\Filament\Resources\Deliveries\Pages\ManageDeliveries;
 use App\Models\Delivery;
+use App\Support\BrMasks;
 use App\Services\Delivery\DeliveryPricingService;
 use BackedEnum;
 use Closure;
@@ -53,10 +54,9 @@ class DeliveryResource extends BaseAclResource
                     ->required()
                     ->maxLength(255),
 
-                TextInput::make('customer_phone')
+                BrMasks::phone(TextInput::make('customer_phone')
                     ->label('Telefone')
-                    ->required()
-                    ->maxLength(50),
+                    ->required()),
 
                 TextInput::make('address')
                     ->label('Endereco')

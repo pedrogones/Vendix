@@ -44,11 +44,11 @@ class CartService
                     return $this->emptyCart();
                 }
 
-                return ! empty($latest['checkout_key']) ? $latest : $this->store($sessionId, $latest);
+                return ! empty($latest['checkout_key']) ? $this->withCouponTotals($latest) : $this->store($sessionId, $latest);
             });
         }
 
-        return $cart;
+        return $this->withCouponTotals($cart);
     }
 
     public function addItem(string $sessionId, Product $product, int $quantity, array $pricing): array
@@ -124,6 +124,11 @@ class CartService
         return $this->get($sessionId)['total_items'] > 0;
     }
 
+    public function put(string $sessionId, array $cart): array
+    {
+        return $this->store($sessionId, $cart);
+    }
+
     private function cacheKey(string $sessionId): string
     {
         return 'chatbot:cart:'.$sessionId;
@@ -141,13 +146,37 @@ class CartService
         }
         unset($item);
         $cart['subtotal'] = $totalCents / 100.0;
+        $cart = $this->withCouponTotals($cart);
         Cache::put($this->cacheKey($sessionId), $cart, now()->addMinutes(self::TTL_MINUTES));
+
+        return $cart;
+    }
+
+    /**
+     * @param  array<string, mixed>  $cart
+     * @return array<string, mixed>
+     */
+    private function withCouponTotals(array $cart): array
+    {
+        $code = strtoupper((string) ($cart['coupon']['code'] ?? ''));
+        $coupon = $code !== '' ? app(CouponService::class)->findUsable($code) : null;
+        $discount = $coupon ? $coupon->discountAmount((float) $cart['subtotal']) : 0.0;
+        if ($discount <= 0) {
+            $cart['coupon'] = null;
+            $cart['discount'] = 0.0;
+            $cart['total'] = (float) $cart['subtotal'];
+
+            return $cart;
+        }
+        $cart['coupon'] = ['code' => $coupon->code, 'name' => $coupon->name];
+        $cart['discount'] = $discount;
+        $cart['total'] = round((float) $cart['subtotal'] - $discount, 2);
 
         return $cart;
     }
 
     private function emptyCart(): array
     {
-        return ['items' => [], 'subtotal' => 0.0, 'total_items' => 0, 'checkout_key' => null];
+        return ['items' => [], 'subtotal' => 0.0, 'discount' => 0.0, 'total' => 0.0, 'coupon' => null, 'checkout_key' => null];
     }
 }

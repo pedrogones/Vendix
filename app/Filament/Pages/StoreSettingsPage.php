@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Models\StorefrontBanner;
 use App\Services\Storefront\StoreSettingsService;
+use App\Support\BrMasks;
 use BackedEnum;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Placeholder;
@@ -80,8 +81,8 @@ class StoreSettingsPage extends Page implements HasForms
                     ->components([
                         TextInput::make('trade_name')->label('Nome fantasia')->required()->maxLength(80),
                         TextInput::make('legal_name')->label('Razão social')->maxLength(120),
-                        TextInput::make('cnpj')->label('CNPJ')->maxLength(20),
-                        TextInput::make('phone')->label('Telefone / WhatsApp')->maxLength(32),
+                        BrMasks::cnpj(TextInput::make('cnpj')->label('CNPJ')),
+                        BrMasks::phone(TextInput::make('phone')->label('Telefone / WhatsApp')),
                         TextInput::make('address')->label('Endereço')->maxLength(180)->columnSpanFull(),
                         TextInput::make('city')->label('Cidade')->maxLength(80),
                         TextInput::make('hours')->label('Horário')->maxLength(120)->placeholder('Seg a sáb · 8h–20h'),

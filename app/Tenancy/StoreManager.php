@@ -6,6 +6,7 @@ use App\Models\Store;
 use App\Models\User;
 use Database\Seeders\CashRegisterPermissionsSeeder;
 use Database\Seeders\ChatOrdersPermissionsSeeder;
+use Database\Seeders\CouponsPermissionsSeeder;
 use Database\Seeders\DeliveryPermissionsSeeder;
 use Database\Seeders\OperatorPermissionsSeeder;
 use Database\Seeders\SalesStockPermissionsSeeder;
@@ -172,7 +173,7 @@ class StoreManager
         $seeders = $preserveRoles
             ? [
                 SalesStockPermissionsSeeder::class, CashRegisterPermissionsSeeder::class,
-                ChatOrdersPermissionsSeeder::class, DeliveryPermissionsSeeder::class, OperatorPermissionsSeeder::class,
+                ChatOrdersPermissionsSeeder::class, DeliveryPermissionsSeeder::class, CouponsPermissionsSeeder::class, OperatorPermissionsSeeder::class,
                 StorefrontThemePermissionsSeeder::class,
                 StoreAssistantPermissionsSeeder::class,
                 StoreSettingsPermissionsSeeder::class,

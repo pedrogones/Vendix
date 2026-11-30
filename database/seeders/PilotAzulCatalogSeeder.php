@@ -100,6 +100,8 @@ class PilotAzulCatalogSeeder extends Seeder
             $created++;
         }
 
+        app(DemoCustomerCouponsSeeder::class)->run();
+
         $this->command?->info("PilotAzulCatalogSeeder: cadastro Adega Azul e {$created} produtos de bebidas.");
     }
 

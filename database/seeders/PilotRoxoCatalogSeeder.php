@@ -79,6 +79,8 @@ class PilotRoxoCatalogSeeder extends Seeder
             $created++;
         }
 
+        app(DemoCustomerCouponsSeeder::class)->run();
+
         $this->command?->info("PilotRoxoCatalogSeeder: {$created} produtos no catálogo de importados e miudezas.");
     }
 

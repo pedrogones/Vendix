@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Category;
 use App\Models\Product;
+use App\Services\Cart\CouponService;
 use App\Services\Storefront\StoreSettingsService;
 use App\Services\Storefront\StorefrontThemeService;
 use App\Services\Storefront\ThemeSettings;
@@ -11,6 +12,7 @@ use App\Services\StorefrontAgent\StorePublicProfile;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Schema;
 
 class VitrineController extends Controller
 {
@@ -25,6 +27,15 @@ class VitrineController extends Controller
         $theme = tenancy()->initialized ? $this->themes->published() : ThemeSettings::DEFAULTS;
 
         return view('vitrine.index', $this->storefrontData($theme));
+    }
+
+    public function coupons(): View
+    {
+        $theme = tenancy()->initialized ? $this->themes->published() : ThemeSettings::DEFAULTS;
+
+        return view('vitrine.coupons', $this->storefrontData($theme) + [
+            'coupons' => app(CouponService::class)->activeList(),
+        ]);
     }
 
     public function preview(Request $request, string $token): Response
@@ -68,7 +79,11 @@ class VitrineController extends Controller
             ])
             ->orderBy('order')
             ->orderBy('name')
-            ->get(['id', 'name']);
+            ->get(array_values(array_filter([
+                'id',
+                'name',
+                Schema::hasColumn('categories', 'image_path') ? 'image_path' : null,
+            ])));
 
         $setting = tenancy()->initialized ? $this->settings->current() : null;
         $company = $this->profile->toArray();

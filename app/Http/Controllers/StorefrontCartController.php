@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\Product;
 use App\Services\Cart\CartService;
+use App\Services\Cart\CouponService;
 use App\Services\Chatbot\ProductRuleService;
+use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -34,6 +36,22 @@ class StorefrontCartController extends Controller
         return response()->json(['ok' => true, ...$this->format($data)]);
     }
 
+    public function applyCoupon(Request $request, CartService $cart, CouponService $coupons): JsonResponse
+    {
+        $data = $request->validate(['code' => ['required', 'string', 'max:40']]);
+        $sessionId = $request->session()->getId();
+        try {
+            return response()->json(['ok' => true, ...$this->format($coupons->apply($sessionId, $data['code'], $cart))]);
+        } catch (DomainException $e) {
+            return response()->json(['ok' => false, 'reply' => $e->getMessage(), ...$this->payload($cart, $sessionId)], 422);
+        }
+    }
+
+    public function removeCoupon(Request $request, CartService $cart, CouponService $coupons): JsonResponse
+    {
+        return response()->json(['ok' => true, ...$this->format($coupons->remove($request->session()->getId(), $cart))]);
+    }
+
     /**
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
@@ -44,6 +62,9 @@ class StorefrontCartController extends Controller
             'items' => array_values($data['items'] ?? []),
             'total_items' => $data['total_items'] ?? 0,
             'subtotal' => $data['subtotal'] ?? 0,
+            'discount' => $data['discount'] ?? 0,
+            'total' => $data['total'] ?? ($data['subtotal'] ?? 0),
+            'coupon' => $data['coupon'] ?? null,
         ];
     }
 

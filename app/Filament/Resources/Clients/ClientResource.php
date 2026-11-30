@@ -5,8 +5,8 @@ namespace App\Filament\Resources\Clients;
 use App\Filament\Resources\BaseAclResource;
 use App\Filament\Resources\Clients\Pages\ManageClients;
 use App\Models\Client;
+use App\Support\BrMasks;
 use BackedEnum;
-use chillerlan\QRCode\Common\MaskPattern;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -56,17 +56,16 @@ class ClientResource extends BaseAclResource
                         $component->state($record->user?->name ?? '');
                     })
                     ->dehydrated(false),
-                TextInput::make('cpf')->id('cpf')
+                BrMasks::cpf(TextInput::make('cpf')->id('cpf')
                     ->label('CPF')
                     ->required()
-                    ->maxLength(14)
                     ->rules([
                         fn($record) => Rule::unique('clients', 'cpf')
                             ->ignore($record?->id),
                     ])
                     ->validationMessages([
                         'unique' => 'Este CPF já está cadastrado.',
-                    ]),
+                    ])),
                 TextInput::make('email')
                     ->label('E-mail')
                     ->email()
@@ -77,11 +76,10 @@ class ClientResource extends BaseAclResource
                     ->validationMessages([
                         'unique' => 'Este e-mail já está cadastrado.',
                     ])->required(),
-                TextInput::make('phone')
-                    ->tel()
+                BrMasks::phone(TextInput::make('phone')
                     ->id('phone')
                     ->label('Telefone')
-                    ->default(null),
+                    ->default(null)),
                 Toggle::make('status')
                     ->label('Ativo')
                     ->required(),
@@ -133,13 +131,15 @@ class ClientResource extends BaseAclResource
                     ->label('Usuário')
                     ->searchable(),
                 TextColumn::make('cpf')
-                    ->searchable(),
+                    ->searchable()
+                    ->formatStateUsing(fn (?string $state) => BrMasks::formatCpf($state)),
                 TextColumn::make('email')
                     ->label('E-mail')
                     ->searchable(),
                 TextColumn::make('phone')
                     ->label('Telefone')
-                    ->searchable(),
+                    ->searchable()
+                    ->formatStateUsing(fn (?string $state) => BrMasks::formatPhone($state)),
                 IconColumn::make('status')
                     ->boolean(),
                 TextColumn::make('gender')

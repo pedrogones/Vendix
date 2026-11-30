@@ -75,6 +75,28 @@ document.addEventListener('DOMContentLoaded', function () {
     setCategoryActiveStyles();
     renderProducts();
 
+    const rail = document.getElementById('category-chips-container');
+    const railPrev = document.getElementById('rail-prev');
+    const railNext = document.getElementById('rail-next');
+    function updateRailNav() {
+        if (!rail || !railPrev || !railNext) return;
+        const max = Math.max(0, rail.scrollWidth - rail.clientWidth - 2);
+        railPrev.disabled = rail.scrollLeft <= 2;
+        railNext.disabled = rail.scrollLeft >= max;
+        const overflow = rail.scrollWidth > rail.clientWidth + 8;
+        railPrev.hidden = railNext.hidden = !overflow;
+    }
+    function nudgeRail(direction) {
+        rail.scrollBy({ left: direction * Math.max(160, rail.clientWidth * 0.7), behavior: 'smooth' });
+    }
+    if (rail && railPrev && railNext) {
+        railPrev.addEventListener('click', function () { nudgeRail(-1); });
+        railNext.addEventListener('click', function () { nudgeRail(1); });
+        rail.addEventListener('scroll', updateRailNav, { passive: true });
+        window.addEventListener('resize', updateRailNav);
+        updateRailNav();
+    }
+
     const panel = document.getElementById('chatbot-panel');
     const form = document.getElementById('chatbot-form');
     const input = document.getElementById('chatbot-input');
@@ -146,8 +168,30 @@ document.addEventListener('DOMContentLoaded', function () {
         cartItems.innerHTML = payload.items.map(function (item) {
             return '<p>' + item.quantity + '× ' + item.name + ' · ' + money(item.unit_price) + '</p>';
         }).join('');
-        cartSubtotal.textContent = 'Subtotal ' + money(payload.subtotal);
+        var totals = 'Subtotal ' + money(payload.subtotal);
+        if (Number(payload.discount || 0) > 0) {
+            totals += ' · Cupom ' + ((payload.coupon && payload.coupon.code) || '') + ' −' + money(payload.discount);
+            totals += ' · Total ' + money(payload.total);
+        }
+        cartSubtotal.textContent = totals;
         return payload;
+    }
+    const couponForm = document.getElementById('cart-coupon-form');
+    const couponMsg = document.getElementById('cart-coupon-msg');
+    if (couponForm) {
+        couponForm.addEventListener('submit', async function (event) {
+            event.preventDefault();
+            const code = document.getElementById('cart-coupon-code').value.trim();
+            if (!code) return;
+            const response = await fetch(@json(route('storefront.cart.coupon')), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken || '' },
+                body: JSON.stringify({ code: code }),
+            });
+            const payload = await response.json();
+            if (couponMsg) couponMsg.textContent = payload.ok ? 'Cupom aplicado.' : (payload.reply || 'Cupom inválido.');
+            refreshCart();
+        });
     }
     document.getElementById('topbar-cart').addEventListener('click', function () {
         cartDrawer.classList.add('is-open');

@@ -778,7 +778,8 @@ class ChatbotService
             $addressLine = sprintf(' Endereço: %s · %s.', $state['delivery_address'], $delivery['neighborhood']);
         }
         $deliveryFee = ($delivery['fee_cents'] ?? 0) / 100;
-        $total = ($this->pricing->cents($cart['subtotal']) + ($delivery['fee_cents'] ?? 0)) / 100;
+        $payable = (float) ($cart['total'] ?? $cart['subtotal']);
+        $total = ($this->pricing->cents($payable) + ($delivery['fee_cents'] ?? 0)) / 100;
 
         $this->stateService->update($sessionId, [
             'step' => 'awaiting_confirmation',

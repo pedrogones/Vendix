@@ -33,6 +33,13 @@ Route::middleware(RequireStore::class)->group(function (): void {
     Route::post('/vitrine/carrinho/itens', [StorefrontCartController::class, 'add'])
         ->middleware('throttle:chatbot')
         ->name('storefront.cart.add');
+    Route::post('/vitrine/carrinho/cupom', [StorefrontCartController::class, 'applyCoupon'])
+        ->middleware('throttle:chatbot')
+        ->name('storefront.cart.coupon');
+    Route::delete('/vitrine/carrinho/cupom', [StorefrontCartController::class, 'removeCoupon'])
+        ->middleware('throttle:chatbot')
+        ->name('storefront.cart.coupon.remove');
+    Route::get('/cupons', [VitrineController::class, 'coupons'])->name('vitrine.coupons');
 
     Route::get('/pedido/consultar', [OrderStatusController::class, 'show'])->name('order-status.show');
     Route::post('/pedido/consultar', [OrderStatusController::class, 'lookup'])
