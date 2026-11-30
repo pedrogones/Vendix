@@ -11,6 +11,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,600;0,9..40,700;1,9..40,400&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" integrity="sha512-SnH5WK+bZxgPHs44uWIX+LLJAJ9/2PkPKZ5QiAj6Ta86w+fsb2TkcmfRyVX3pBnMFcV7oQPJkl9QevSCWr3W6A==" crossorigin="anonymous" referrerpolicy="no-referrer" />
     <link rel="stylesheet" href="{{ asset('css/vitrine.css') }}?v={{ @filemtime(public_path('css/vitrine.css')) }}">
     <style>
         :root {
@@ -87,22 +88,22 @@
             <h2 class="pick__title">Vai de quê hoje?</h2>
             <div class="pick">
                 <a class="pick__card" href="#ofertas">
-                    <span class="pick__ico" aria-hidden="true">%</span>
+                    <span class="pick__ico" aria-hidden="true"><i class="fa-solid fa-tags"></i></span>
                     <strong>Ofertas</strong>
                     <small>Promoções da casa</small>
                 </a>
                 <a class="pick__card" href="{{ route('vitrine.coupons') }}">
-                    <span class="pick__ico" aria-hidden="true">🎟️</span>
+                    <span class="pick__ico" aria-hidden="true"><i class="fa-solid fa-ticket"></i></span>
                     <strong>Cupons</strong>
                     <small>Desconto na sacola</small>
                 </a>
                 <a class="pick__card" href="{{ route('order-status.show') }}">
-                    <span class="pick__ico" aria-hidden="true">🧾</span>
+                    <span class="pick__ico" aria-hidden="true"><i class="fa-solid fa-receipt"></i></span>
                     <strong>Pedidos</strong>
                     <small>Consultar pelo telefone</small>
                 </a>
                 <a class="pick__card" href="#catalogo">
-                    <span class="pick__ico" aria-hidden="true">☰</span>
+                    <span class="pick__ico" aria-hidden="true"><i class="fa-solid fa-store"></i></span>
                     <strong>Catálogo</strong>
                     <small>Ver tudo da loja</small>
                 </a>
