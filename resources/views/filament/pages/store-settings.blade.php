@@ -22,6 +22,16 @@
                 padding: 10px 12px;
                 font-size: 13px;
             }
+            .store-logo-preview {
+                display: block;
+                width: 80px !important;
+                height: 80px !important;
+                max-width: 80px;
+                object-fit: contain;
+                object-position: center;
+                background: #f8f5f2;
+                border-radius: 12px;
+            }
         </style>
     @endonce
 

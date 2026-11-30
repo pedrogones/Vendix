@@ -97,7 +97,7 @@ class StoreSettingsPage extends Page implements HasForms
                                 $url = app(StoreSettingsService::class)->current()->logoUrl();
 
                                 return $url
-                                    ? new HtmlString('<img src="'.e($url).'" alt="" style="height:48px;width:auto;">')
+                                    ? new HtmlString('<img src="'.e($url).'" alt="" class="store-logo-preview">')
                                     : 'Nenhum arquivo';
                             }),
                         FileUpload::make('logo')
