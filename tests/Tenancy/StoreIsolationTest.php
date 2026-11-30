@@ -25,8 +25,10 @@ use App\Services\Sales\RecordSalePaymentService;
 use App\Services\Sales\SaleItemService;
 use App\Services\Stocks\ConfirmSaleService;
 use App\Services\StoreAssistant\StoreAssistant;
+use App\Services\Storefront\StorefrontThemeService;
 use App\Tenancy\StoreManager;
 use Carbon\CarbonImmutable;
+use Database\Seeders\PilotStoresSeeder;
 use Database\Seeders\StoreRolesSeeder;
 use Filament\Facades\Filament;
 use Illuminate\Http\Client\ConnectionException;
@@ -189,6 +191,55 @@ class StoreIsolationTest extends TestCase
         $this->artisan('vendix:migrate-stores', ['--force' => true])->assertSuccessful();
         $this->assertFalse(Schema::hasTable('products'));
         $this->assertFalse(tenancy()->initialized);
+
+        $this->verifyPilotSeeder($manager);
+    }
+
+    private function verifyPilotSeeder(StoreManager $manager): void
+    {
+        config(['tenancy.pilot_owner_emails' => [
+            'piloto-roxo' => 'roxo@example.test',
+            'piloto-azul' => 'azul@example.test',
+        ]]);
+        $seed = ['--class' => PilotStoresSeeder::class, '--force' => true];
+        $this->artisan('db:seed', $seed)->assertSuccessful();
+
+        $purple = Store::query()->where('slug', 'piloto-roxo')->sole();
+        $blue = Store::query()->where('slug', 'piloto-azul')->sole();
+        $this->assertNotSame($purple->tenancy_db_name, $blue->tenancy_db_name);
+        $passwords = [];
+        foreach ([[$purple, 'Produto Roxo', 7, '19.50'], [$blue, 'Produto Azul', 12, '47.00']] as [$store, $name, $stock, $amount]) {
+            $this->assertSame(Store::ACTIVE, $store->status);
+            $this->get($store->publicUrl())->assertOk()->assertSee($name);
+            $this->get($store->publicUrl('/admin/login'))->assertOk();
+
+            $passwords[$store->id] = $manager->inStore($store, function () use ($store, $name, $stock, $amount): string {
+                $this->assertSame($store->tenancy_db_name, DB::getDatabaseName());
+                $product = Product::query()->sole();
+                $this->assertSame($name, $product->name);
+                $this->assertSame($stock, (int) $product->stock);
+                $this->assertTrue($product->isLowStock());
+                $this->assertSame($amount, SalePayment::query()->sole()->amount);
+                $this->assertSame(0, StorefrontThemeVersion::query()->count());
+                $user = User::query()->sole();
+                $this->assertSame($store->owner_email, $user->email);
+                $this->assertTrue($user->can(StoreAssistant::PERMISSION));
+                $this->assertTrue($user->can(StorefrontThemeService::PERMISSION));
+
+                return $user->getRawOriginal('password');
+            });
+        }
+
+        $this->artisan('db:seed', $seed)->assertSuccessful();
+        $this->assertCount(2, Store::query()->whereIn('slug', ['piloto-roxo', 'piloto-azul'])->get());
+        foreach ([$purple, $blue] as $store) {
+            $manager->inStore($store, function () use ($store, $passwords): void {
+                $this->assertSame($passwords[$store->id], User::query()->sole()->getRawOriginal('password'));
+                $this->assertSame(1, Product::query()->count());
+                $this->assertSame(1, Sale::query()->count());
+                $this->assertSame(1, SalePayment::query()->count());
+            });
+        }
     }
 
     private function verifyStorefrontThemes(StoreManager $manager, Store $first, Store $second): void
