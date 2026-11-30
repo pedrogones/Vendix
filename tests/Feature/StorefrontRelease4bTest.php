@@ -39,7 +39,9 @@ class StorefrontRelease4bTest extends TestCase
             ->assertSee('Como ser cliente')
             ->assertSee('Loja piloto')
             ->assertSee('Sob consulta')
-            ->assertSee('Falar para ser cliente');
+            ->assertSee('Falar para ser cliente')
+            ->assertSee('mailto:'.config('mail.from.address'), false)
+            ->assertSee(rawurlencode('Quero abrir uma loja no Vendix'), false);
         $this->assertGreaterThanOrEqual(3, PlatformPlan::query()->count());
     }
 

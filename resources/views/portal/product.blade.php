@@ -25,7 +25,7 @@
             </nav>
             <div class="nav__actions">
                 <a href="{{ $centralLogin }}" class="btn btn--ghost" style="padding:.65rem 1rem;">Entrar na Central</a>
-                <a href="mailto:{{ $contact }}" class="btn btn--gold" style="padding:.65rem 1rem;">Falar para ser cliente</a>
+                <a href="{{ $contactMailto }}" class="btn btn--gold" style="padding:.65rem 1rem;">Falar para ser cliente</a>
             </div>
             <button type="button" class="btn btn--ghost nav__toggle" id="menu-toggle" aria-label="Abrir menu">Menu</button>
         </div>
@@ -35,7 +35,7 @@
             <a href="#planos">Planos</a>
             <a href="#cliente">Ser cliente</a>
             <a href="{{ $centralLogin }}">Entrar na Central</a>
-            <a href="mailto:{{ $contact }}">Falar para ser cliente</a>
+            <a href="{{ $contactMailto }}">Falar para ser cliente</a>
         </nav>
     </header>
 
@@ -47,7 +47,7 @@
                 <p class="lead">Gestão de loja com foco no balcão, estoque e vitrine. O lojista vende no PDV, o cliente pede no catálogo ou no chat, a Central provisiona a loja — sem misturar dados.</p>
                 <div class="btn-row">
                     <a class="btn btn--folha" href="{{ $pilotUrl }}">Ver uma loja piloto</a>
-                    <a class="btn btn--ghost" href="mailto:{{ $contact }}">Falar para ser cliente</a>
+                    <a class="btn btn--ghost" href="{{ $contactMailto }}">Falar para ser cliente</a>
                 </div>
             </div>
             <div class="stage" aria-hidden="true">
@@ -168,7 +168,7 @@
                             @endforeach
                         </ul>
                         <p class="plan__price">{{ $plan->price_label }}</p>
-                        <a class="btn {{ $loop->index === 1 ? 'btn--folha' : 'btn--ghost' }}" href="mailto:{{ $contact }}">Quero esse pacote</a>
+                        <a class="btn {{ $loop->index === 1 ? 'btn--folha' : 'btn--ghost' }}" href="{{ $planMailto($plan) }}">Quero esse pacote</a>
                     </article>
                 @empty
                     <p>Os pacotes ainda não foram publicados na Central.</p>
@@ -190,7 +190,7 @@
                 <article><strong>4. No ar</strong><p>Subdomínio, vitrine e PDV daquela loja.</p></article>
             </div>
             <div class="btn-row">
-                <a class="btn btn--gold" href="mailto:{{ $contact }}">Falar para ser cliente</a>
+                <a class="btn btn--gold" href="{{ $contactMailto }}">Falar para ser cliente</a>
                 <a class="btn btn--ghost-light" href="{{ $centralLogin }}">Já opero a plataforma</a>
             </div>
         </div>
