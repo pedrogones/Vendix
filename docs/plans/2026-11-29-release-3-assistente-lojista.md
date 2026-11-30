@@ -1,6 +1,6 @@
 # Release 3 — Assistente do lojista
 
-**Status:** planejada.
+**Status:** implementada com validação em MySQL isolado. A conversa com o Gemini real e o piloto em homologação seguem pendentes.
 
 ## O que a loja poderá fazer
 
@@ -39,3 +39,12 @@ Os conceitos existentes de horário de negócio, saldo versus mínimo e contagem
 | Conversa com chave homologada | O Gemini interpreta perguntas em português e a aplicação valida a resposta antes de executar qualquer consulta. |
 
 A entrega termina com a página no painel, ajuda de uso, consultas autorizadas de estoque, caixa, vendas e pedidos, documentação e validação em duas lojas. A configuração do Motor Central Vendix e da IA precisa estar operacional em homologação. [Estado das entregas](../STATUS-RELEASES.md)
+
+## Entrega da implementação
+
+- O chat e os atalhos usam a permissão use-store-assistant e verificam novamente as permissões específicas de cada consulta. Os links usam o domínio da sessão.
+- O Laravel calcula estoque baixo, fila de pedidos, caixa aberto e recebimentos. Para recebimentos, aplica os mesmos limites diários do relatório no fuso de negócio e exclui importações sem data de recebimento.
+- O transporte Gemini com saída estruturada é compartilhado com o editor de vitrine. O assistente envia vocabulário operacional, um recorte de período e o estado de esclarecimento. A conversa e os resultados do banco ficam fora do payload. Os atalhos independem da chave do Gemini.
+- O ambiente de homologação pode restringir o acesso às lojas piloto por slug. O limite é de 12 interações por minuto por usuário e 36 por loja. Os eventos registram volume, duração e resultado.
+
+Para o piloto, configure uma chave homologada, compare perguntas reais com as telas, confira o consumo e meça a latência em lojas com mais dados. [Configuração e operação](../MOTOR-CENTRAL-VENDIX.md#assistente-do-lojista)

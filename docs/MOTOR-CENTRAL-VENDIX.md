@@ -55,3 +55,13 @@ Depois de aplicar o pós-deploy, administradores da loja podem abrir **Loja → 
 O Gemini 3.5 Flash-Lite é o modelo padrão do assistente. Configure GEMINI_THEME_API_KEY no ambiente do Laravel ou deixe vazio para reutilizar GEMINI_API_KEY. A configuração GEMINI_THEME_MODEL permite escolher outro modelo compatível com saídas estruturadas. Em produção, use uma chave com cobrança habilitada. A integração envia o texto do pedido, o histórico curto da conversa e os valores de aparência. A edição manual também funciona sem chave de IA.
 
 Salvar rascunho mantém a versão pública. Publicar cria uma versão no histórico, e restaurar publica uma nova versão baseada na anterior. Alterações simultâneas exigem recarregar o rascunho para evitar sobrescrever o trabalho de outra sessão.
+
+## Assistente do lojista
+
+Depois do pós-deploy, o perfil Admin da loja recebe a permissão de abrir **Loja → Assistente do lojista**. A delegação usa a permissão use-store-assistant. Cada consulta também exige a permissão da tela correspondente. Os atalhos de ajuda e consulta funcionam mesmo quando o Gemini está indisponível.
+
+Configure GEMINI_ASSISTANT_API_KEY para o chat ou reutilize GEMINI_API_KEY. O modelo padrão é Gemini 3.5 Flash-Lite, selecionável por GEMINI_ASSISTANT_MODEL. Para pilotar, configure VENDIX_ASSISTANT_STORES com os slugs separados por vírgula. Uma lista vazia habilita a página para todos os tenants ativos que tenham a permissão.
+
+Os recebimentos podem ser consultados para hoje, ontem, últimos 7 dias ou últimos 30 dias. Os resultados exibem o fuso de negócio usado no relatório. A classificação enviada ao Gemini contém somente vocabulário operacional e o recorte solicitado. Os dados da loja e os cálculos permanecem no Laravel. Os eventos store_assistant.request registram loja, resultado, tipo da consulta e duração, sem gravar a conversa.
+
+Valide primeiro uma conversa real em homologação com a credencial prevista para produção. Compare as respostas com as telas de usuários autorizados e teste a recusa com uma conta sem acesso a relatórios ou caixa. [Plano e aceite da Release 3](plans/2026-11-29-release-3-assistente-lojista.md)
