@@ -14,10 +14,6 @@ return [
     'store_domain' => strtolower(env('VENDIX_STORE_DOMAIN', 'vendix.test')),
     'trusted_proxies' => env('VENDIX_TRUSTED_PROXIES'),
     'legacy_redirect_slug' => env('VENDIX_LEGACY_REDIRECT_SLUG'),
-    'pilot_owner_emails' => [
-        'piloto-roxo' => env('VENDIX_PILOT_ROXO_EMAIL'),
-        'piloto-azul' => env('VENDIX_PILOT_AZUL_EMAIL'),
-    ],
     'tenant_model' => Store::class,
     'id_generator' => UUIDGenerator::class,
     'domain_model' => Domain::class,

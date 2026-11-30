@@ -89,7 +89,7 @@ O teste no Chrome cobriu 320, 390 e 1.440 px. No Piloto Roxo local, o Gemini res
 
 ## Preparar as duas lojas em homologação
 
-Configure DNS e TLS para a Central e os subdomínios das duas lojas. Use um banco MySQL central de homologação separado. No `.env` do servidor, ajuste os valores a seguir aos domínios e endereços de e-mail reais do piloto.
+Configure DNS e TLS para a Central e os subdomínios das duas lojas. Use um banco MySQL central de homologação separado dos bancos das lojas. No `.env` do servidor, ajuste os valores a seguir aos domínios e ao banco da Central.
 
 ```dotenv
 APP_ENV=staging
@@ -98,8 +98,6 @@ APP_URL=https://central.hml.example.com
 VENDIX_TENANCY=true
 VENDIX_CENTRAL_HOST=central.hml.example.com
 VENDIX_STORE_DOMAIN=hml.example.com
-VENDIX_PILOT_ROXO_EMAIL=roxo@example.com
-VENDIX_PILOT_AZUL_EMAIL=azul@example.com
 VENDIX_ASSISTANT_STORES=piloto-roxo,piloto-azul
 DB_CONNECTION=mysql
 DB_DATABASE=vendix_hml_central
@@ -117,7 +115,7 @@ bash scripts/aplicar-entregas.sh --tenancy
 php artisan db:seed --class=PilotStoresSeeder
 ```
 
-O seeder cria `piloto-roxo` e `piloto-azul`, cada uma com seu banco, um administrador, um produto com estoque baixo e um recebimento fictício por Pix. As vitrines começam com o tema padrão. Reexecutar com a mesma configuração preserva as senhas, as vendas e as personalizações feitas nas lojas. Se um dos slugs já pertencer a uma loja cadastrada por outro fluxo, o seeder pede que você confira a configuração antes de prosseguir.
+O seeder pede no terminal o e-mail do responsável por cada piloto que ainda precisa cadastrar. Pode ser o mesmo e-mail nas duas lojas. Ele cria `piloto-roxo` e `piloto-azul`, cada uma com seu banco, um administrador, um produto com estoque baixo e um recebimento fictício por Pix. As vitrines começam com o tema padrão. Na reexecução, o seeder lê os responsáveis já cadastrados e preserva senhas, vendas e personalizações. Se um dos slugs pertencer a uma loja cadastrada por outro fluxo, confira a loja na Central antes de prosseguir.
 
 Crie o administrador da Central com `php artisan vendix:central-admin seu-email@example.com --name="Administrador da Central"` se ainda não houver uma conta. Com o worker da fila `database` rodando, entre em `/central/login`, abra **Lojas** e use **Reenviar convite** nas duas lojas. Cada responsável define sua senha pelo link recebido e acessa `/admin/login` no próprio subdomínio.
 

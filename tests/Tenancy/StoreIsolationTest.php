@@ -197,15 +197,16 @@ class StoreIsolationTest extends TestCase
 
     private function verifyPilotSeeder(StoreManager $manager): void
     {
-        config(['tenancy.pilot_owner_emails' => [
-            'piloto-roxo' => 'roxo@example.test',
-            'piloto-azul' => 'azul@example.test',
-        ]]);
         $seed = ['--class' => PilotStoresSeeder::class, '--force' => true];
-        $this->artisan('db:seed', $seed)->assertSuccessful();
+        $this->artisan('db:seed', $seed)
+            ->expectsQuestion('E-mail do responsável pelo Piloto Roxo', 'roxo@example.test')
+            ->expectsQuestion('E-mail do responsável pelo Piloto Azul', 'azul@example.test')
+            ->assertSuccessful();
 
         $purple = Store::query()->where('slug', 'piloto-roxo')->sole();
         $blue = Store::query()->where('slug', 'piloto-azul')->sole();
+        $this->assertSame('roxo@example.test', $purple->owner_email);
+        $this->assertSame('azul@example.test', $blue->owner_email);
         $this->assertNotSame($purple->tenancy_db_name, $blue->tenancy_db_name);
         $passwords = [];
         foreach ([[$purple, 'Produto Roxo', 7, '19.50'], [$blue, 'Produto Azul', 12, '47.00']] as [$store, $name, $stock, $amount]) {
@@ -230,7 +231,7 @@ class StoreIsolationTest extends TestCase
             });
         }
 
-        $this->artisan('db:seed', $seed)->assertSuccessful();
+        $this->artisan('db:seed', $seed + ['--no-interaction' => true])->assertSuccessful();
         $this->assertCount(2, Store::query()->whereIn('slug', ['piloto-roxo', 'piloto-azul'])->get());
         foreach ([$purple, $blue] as $store) {
             $manager->inStore($store, function () use ($store, $passwords): void {

@@ -11,12 +11,14 @@ use App\Services\Sales\RecordSalePaymentService;
 use App\Services\Sales\SaleItemService;
 use App\Services\Stocks\ConfirmSaleService;
 use App\Tenancy\StoreManager;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use RuntimeException;
+use Symfony\Component\Console\Question\Question;
 
 class PilotStoresSeeder extends Seeder
 {
@@ -35,30 +37,20 @@ class PilotStoresSeeder extends Seeder
             throw new RuntimeException('Ative o Tenancy e prepare o banco MySQL central com vendix:central-migrate antes de criar os pilotos.');
         }
 
-        $emails = Validator::make(config('tenancy.pilot_owner_emails'), [
-            'piloto-roxo' => ['required', 'email', 'max:255'],
-            'piloto-azul' => ['required', 'email', 'max:255'],
-        ], [], [
-            'piloto-roxo' => 'VENDIX_PILOT_ROXO_EMAIL',
-            'piloto-azul' => 'VENDIX_PILOT_AZUL_EMAIL',
-        ])->validate();
+        $emails = [];
+        foreach (array_diff_key(self::PILOTS, $this->registeredPilots()->all()) as $slug => [$name]) {
+            $emails[$slug] = $this->askOwnerEmail($name);
+        }
 
         Cache::store('database')->lock('vendix:seed-pilot-stores', 3600)->block(5, function () use ($central, $emails, $manager): void {
-            $existing = Store::query()->with('domains')->whereIn('slug', array_keys(self::PILOTS))->get()->keyBy('slug');
-            foreach ($existing as $slug => $store) {
-                if ($store->adopted || $store->getAttribute('demo_pilot') !== true
-                    || $store->host() !== $slug.'.'.config('tenancy.store_domain') || $store->owner_email !== $emails[$slug]) {
-                    throw new RuntimeException("O subdomínio $slug já está cadastrado com outra configuração. Confira a loja e o .env.");
-                }
-            }
-
+            $existing = $this->registeredPilots();
             foreach (self::PILOTS as $slug => [$name, $product, $stock, $price]) {
                 $store = $existing->get($slug) ?? $central->transaction(function () use ($manager, $slug, $name, $emails): Store {
                     $store = $manager->register([
                         'slug' => $slug,
                         'name' => $name,
                         'owner_name' => 'Admin '.$name,
-                        'owner_email' => $emails[$slug],
+                        'owner_email' => $emails[$slug] ?? throw new RuntimeException("O cadastro de $slug mudou durante a execução. Rode o seeder novamente."),
                     ]);
                     $store->setAttribute('demo_pilot', true)->save();
 
@@ -75,6 +67,37 @@ class PilotStoresSeeder extends Seeder
                 $this->command?->info($store->name.' — '.$store->publicUrl('/admin/login'));
             }
         });
+    }
+
+    /** @return Collection<string, Store> */
+    private function registeredPilots(): Collection
+    {
+        $stores = Store::query()->with('domains')->whereIn('slug', array_keys(self::PILOTS))->get()->keyBy('slug');
+        foreach ($stores as $slug => $store) {
+            if ($store->adopted || $store->getAttribute('demo_pilot') !== true
+                || $store->host() !== $slug.'.'.config('tenancy.store_domain')) {
+                throw new RuntimeException("O subdomínio $slug já está cadastrado com outra configuração. Confira a loja na Central.");
+            }
+        }
+
+        return $stores;
+    }
+
+    private function askOwnerEmail(string $name): string
+    {
+        $question = new Question("E-mail do responsável pelo $name");
+        $question->setMaxAttempts(3);
+        $question->setValidator(function (?string $answer) use ($name): string {
+            $email = trim((string) $answer);
+            if (Validator::make(['email' => $email], ['email' => ['required', 'email', 'max:255']])->fails()) {
+                throw new RuntimeException("Informe um e-mail válido para $name.");
+            }
+
+            return $email;
+        });
+
+        return $this->command?->getOutput()->askQuestion($question)
+            ?? throw new RuntimeException('Execute o seeder em um terminal interativo para informar os e-mails dos pilotos.');
     }
 
     private function seedDemoSale(Store $store, string $name, int $stock, float $price): void

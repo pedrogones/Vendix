@@ -22,4 +22,4 @@ Atualizado em 30/11/2026.
 
 ## Piloto da Release 3
 
-O `PilotStoresSeeder` prepara as duas lojas com tema padrão e dados fictícios distintos. A suíte de tenancy verifica a criação e a reexecução do seeder. Em homologação, configure os e-mails, rode o seeder e envie os convites pela Central. Compare as respostas com as telas, teste com operadores que tenham permissões distintas e meça latência, carga das consultas e consumo com perguntas reais antes de ampliar o acesso. [Preparação das lojas piloto](MOTOR-CENTRAL-VENDIX.md#preparar-as-duas-lojas-em-homologação)
+O `PilotStoresSeeder` prepara as duas lojas com tema padrão e dados fictícios distintos. A suíte de tenancy verifica a criação e a reexecução do seeder. Em homologação, rode o seeder, informe os e-mails no terminal e envie os convites pela Central. Compare as respostas com as telas, teste com operadores que tenham permissões distintas e meça latência, carga das consultas e consumo com perguntas reais antes de ampliar o acesso. [Preparação das lojas piloto](MOTOR-CENTRAL-VENDIX.md#preparar-as-duas-lojas-em-homologação)
