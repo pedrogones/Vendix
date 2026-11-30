@@ -35,8 +35,13 @@
                 <input id="products-search" type="search" placeholder="Buscar no catálogo..." autocomplete="off" />
             </label>
             <div class="topbar__actions">
-                <button type="button" class="icon-btn" id="topbar-cart" aria-label="Abrir carrinho">
-                    Sacola <span class="cart-count" id="cart-count">0</span>
+                <button type="button" class="icon-btn icon-btn--cart" id="topbar-cart" aria-label="Abrir sacola">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path d="M6 7h12l-1 12H7L6 7z" />
+                        <path d="M9 7a3 3 0 0 1 6 0" />
+                    </svg>
+                    <span class="topbar-cart__label">Sacola</span>
+                    <span class="cart-count" id="cart-count">0</span>
                 </button>
                 <button type="button" class="btn btn--primary" id="topbar-chat">Pedir</button>
             </div>
