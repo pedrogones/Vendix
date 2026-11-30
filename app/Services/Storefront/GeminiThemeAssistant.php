@@ -34,6 +34,7 @@ Você ajuda lojistas brasileiros a personalizar a vitrine do Vendix. Responda em
 Retorne uma mensagem e o tema completo em changes. Para cada campo que o lojista não pediu para alterar, copie o valor de current.
 Quando houver vários pedidos explícitos, aplique todos no mesmo tema. Se a intenção for ambígua, faça uma pergunta e copie current sem alterações.
 As cores devem ser #RRGGBB. Use cor principal escura, fundo claro e destaque claro para manter o contraste.
+Quando o lojista pedir uma cor para toda a vitrine, proponha uma paleta com três tons dessa cor. Para "tudo bem rosinha", por exemplo, use #9D174D como cor principal, #F9A8D4 como destaque e #FFF1F5 como fundo. Uma cor identificável já basta para criar uma prévia.
 Use editorial, modern ou classic para fonte. Use standard ou compact para densidade. offers_first ordena ofertas antes do catálogo.
 headline é o título principal visível na página. Use nele o título pedido pelo lojista. description é o texto de abertura abaixo do título.
 Use texto simples e preserve a redação solicitada. null no headline volta a exibir o nome da loja, null na description oculta o texto de apoio.
@@ -50,10 +51,17 @@ TEXT;
                 'changes' => 'present|array:'.implode(',', array_keys(ThemeSettings::DEFAULTS)),
             ])->validate();
 
-            return [
-                'message' => trim($answer['message']),
-                'theme' => ThemeSettings::validated(array_replace($current, $answer['changes'])),
-            ];
+            $proposal = array_replace($input['current'], $answer['changes']);
+            $theme = ThemeSettings::validated($proposal, adjustContrast: true);
+            $message = trim($answer['message']);
+            foreach (['primary', 'accent', 'background'] as $field) {
+                if (strcasecmp($theme[$field], $proposal[$field]) !== 0) {
+                    $message .= ' Ajustei os tons para manter o texto legível.';
+                    break;
+                }
+            }
+
+            return ['message' => $message, 'theme' => $theme];
         } catch (UnexpectedValueException|ValidationException) {
             throw ValidationException::withMessages(['prompt' => 'O assistente não produziu uma proposta válida. Tente reformular o pedido ou use a edição manual.']);
         } catch (ConnectionException) {

@@ -1,23 +1,20 @@
 <x-filament-panels::page>
     @assets
-        <link rel="stylesheet" href="{{ asset('css/filament/customize-storefront.css') }}">
+        <link rel="stylesheet" href="{{ asset('css/filament/customize-storefront.css') }}?v={{ filemtime(public_path('css/filament/customize-storefront.css')) }}">
     @endassets
 
     <div class="storefront-editor">
-        <div class="storefront-editor__toolbar">
-            <p>
-                @if ($publishedVersion)
-                    Versão {{ $publishedVersion }} publicada
-                @else
-                    Tema padrão publicado
-                @endif
-            </p>
+        <header class="storefront-editor__toolbar">
+            <div>
+                <h1>Personalizar vitrine</h1>
+                <p>{{ $publishedVersion ? "Versão $publishedVersion publicada" : 'Tema padrão publicado' }}</p>
+            </div>
             <div class="storefront-editor__actions">
                 <x-filament::button color="gray" wire:click="saveDraft" wire:loading.attr="disabled">Salvar rascunho</x-filament::button>
                 <x-filament::button wire:click="publish" wire:loading.attr="disabled"
                     wire:confirm="Publicar as alterações atuais na vitrine desta loja?">Publicar na vitrine</x-filament::button>
             </div>
-        </div>
+        </header>
 
         @error('themeState')
             <div class="storefront-editor__notice" role="alert">
@@ -37,50 +34,49 @@
             </ul>
         @endif
 
-        <div class="storefront-editor__workspace">
-            <section class="storefront-editor__card" aria-labelledby="theme-chat-title">
-                <div class="storefront-editor__heading">
-                    <h2 id="theme-chat-title">Conversa</h2>
-                </div>
-                <div class="storefront-editor__chat" role="log" aria-live="polite"
-                    x-data x-init="$nextTick(() => { $el.scrollTop = $el.scrollHeight })"
-                    x-on:theme-message.window="$nextTick(() => { $el.scrollTop = $el.scrollHeight })">
-                    @forelse ($this->messages as $index => $message)
-                        <p wire:key="theme-message-{{ $index }}" class="storefront-editor__bubble storefront-editor__bubble--{{ $message['role'] }}">
-                            <span class="sr-only">{{ $message['role'] === 'user' ? 'Você' : 'Assistente' }}</span>
-                            {{ $message['text'] }}
-                        </p>
-                    @empty
-                        <p class="storefront-editor__bubble">
-                            Descreva o visual que você quer. Por exemplo, “Use roxo escuro, um fundo claro e deixe o catálogo mais compacto”.
-                        </p>
-                    @endforelse
-                    <p wire:loading wire:target="sendPrompt" class="storefront-editor__muted">Preparando a proposta…</p>
-                </div>
-                <form class="storefront-editor__composer" wire:submit="sendPrompt">
-                    <label for="theme-prompt" class="sr-only">Descreva a aparência da vitrine</label>
-                    <textarea id="theme-prompt" wire:model="prompt" wire:loading.attr="disabled" wire:target="sendPrompt" maxlength="600" rows="3" required
-                        placeholder="O que você quer mudar na vitrine?" @disabled(! $hasAssistant)></textarea>
-                    @error('prompt')
-                        <p class="storefront-editor__errors" role="alert">{{ $message }}</p>
-                    @enderror
-                    @if ($hasAssistant)
-                        <x-filament::button type="submit" wire:loading.attr="disabled" wire:target="sendPrompt">Enviar</x-filament::button>
-                    @else
-                        <p class="storefront-editor__muted">O assistente precisa ser ativado pela plataforma. Use a edição manual.</p>
-                    @endif
-                </form>
-            </section>
+        <div class="storefront-editor__workspace" data-panel="conversation" x-data="{ panel: 'conversation' }" x-bind:data-panel="panel">
+            <div class="storefront-editor__tabs" role="group" aria-label="Área de trabalho da vitrine">
+                <button type="button" x-on:click="panel = 'conversation'" aria-controls="theme-conversation" aria-pressed="true" x-bind:aria-pressed="panel === 'conversation'">
+                    <x-heroicon-o-chat-bubble-left-right /> Conversa
+                </button>
+                <button type="button" x-on:click="panel = 'preview'" aria-controls="theme-preview" aria-pressed="false" x-bind:aria-pressed="panel === 'preview'">
+                    <x-heroicon-o-eye /> Prévia da vitrine
+                </button>
+            </div>
 
-            <section class="storefront-editor__card"
+            <x-vendix.assistant-chat id="theme-conversation" class="storefront-editor__conversation" studio
+                name="Assistente de vitrine" title="Que cara sua vitrine vai ter?"
+                description="Descreva as cores, o título ou o estilo do catálogo. Veja a proposta antes de publicar."
+                :messages="$messages" field="prompt" action="sendPrompt" :limit="600" :enabled="$hasAssistant"
+                placeholder="Descreva sua ideia…" waiting-text="Criando uma proposta…"
+                unavailable-text="O chat está indisponível. Abra a edição manual abaixo para alterar a vitrine.">
+                @if ($hasAssistant)
+                    <x-slot:suggestions>
+                        <button type="button" class="assistant-chat__suggestion" x-bind:disabled="busy"
+                            x-on:click="suggest('Crie uma paleta rosa para toda a vitrine, com fundo suave e detalhes pink.')">
+                            <x-heroicon-o-swatch /> Paleta rosa
+                        </button>
+                        <button type="button" class="assistant-chat__suggestion" x-bind:disabled="busy"
+                            x-on:click="suggest('Deixe o catálogo mais compacto e mostre as ofertas primeiro.')">
+                            <x-heroicon-o-squares-2x2 /> Catálogo compacto
+                        </button>
+                    </x-slot:suggestions>
+                @endif
+            </x-vendix.assistant-chat>
+
+            <section id="theme-preview" class="storefront-editor__card storefront-editor__preview"
                 x-data="{
-                    mobile: false,
-                    scale: 1,
+                    mobile: window.matchMedia('(max-width: 40rem)').matches,
+                    width: 0,
+                    height: 0,
                     observer: null,
+                    get scale() { return this.mobile ? 1 : Math.min(1, (this.width || 900) / 900) },
                     init() {
                         this.$nextTick(() => {
-                            this.observer = new ResizeObserver(([entry]) => {
-                                this.scale = Math.min(1, entry.contentRect.width / 900);
+                            this.observer = new ResizeObserver(([{ contentRect }]) => {
+                                if (contentRect.width === 0 || contentRect.height === 0) return;
+                                this.width = contentRect.width;
+                                this.height = contentRect.height;
                             });
                             this.observer.observe(this.$refs.viewport);
                         });
@@ -89,15 +85,15 @@
                 }"
                 aria-labelledby="theme-preview-title">
                 <div class="storefront-editor__heading storefront-editor__heading--flex">
-                    <h2 id="theme-preview-title">{{ $previewedVersion ? "Prévia da versão $previewedVersion" : 'Prévia da vitrine' }}</h2>
+                    <h2 id="theme-preview-title"><x-heroicon-o-eye /> {{ $previewedVersion ? "Prévia da versão $previewedVersion" : 'Prévia da vitrine' }}</h2>
                     <div class="storefront-editor__switch" role="group" aria-label="Largura da prévia">
-                        <button type="button" x-on:click="mobile = false" x-bind:aria-pressed="!mobile">Desktop</button>
-                        <button type="button" x-on:click="mobile = true" x-bind:aria-pressed="mobile">Celular</button>
+                        <button type="button" x-on:click="mobile = false" x-bind:aria-pressed="!mobile" aria-label="Prévia para desktop" title="Desktop"><x-heroicon-o-computer-desktop /></button>
+                        <button type="button" x-on:click="mobile = true" x-bind:aria-pressed="mobile" aria-label="Prévia para celular" title="Celular"><x-heroicon-o-device-phone-mobile /></button>
                     </div>
                 </div>
                 <div class="storefront-editor__viewport" x-ref="viewport" x-bind:class="{ 'storefront-editor__viewport--mobile': mobile }">
                     <iframe title="Prévia da vitrine da loja" src="{{ $previewUrl }}" sandbox="allow-same-origin"
-                        x-bind:style="{ zoom: mobile ? 1 : scale }"></iframe>
+                        x-bind:style="{ zoom: scale, height: height ? `${Math.floor(height / scale)}px` : null }"></iframe>
                 </div>
             </section>
         </div>

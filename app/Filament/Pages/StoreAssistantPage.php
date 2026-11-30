@@ -41,6 +41,11 @@ class StoreAssistantPage extends Page
         return StoreAssistant::canAccess();
     }
 
+    public function getHeading(): ?string
+    {
+        return null;
+    }
+
     public function mount(): void
     {
         abort_unless(static::canAccess(), 403);
@@ -85,7 +90,6 @@ class StoreAssistantPage extends Page
             ['role' => 'assistant', 'text' => $reply['text'], 'url' => $reply['url'], 'label' => $reply['label']],
         ], -16);
         $this->awaitingPeriod = $reply['awaitingPeriod'];
-        $this->dispatch('store-assistant-message');
     }
 
     private function authorizeSession(): void

@@ -30,7 +30,7 @@ class ThemeSettings
         'compact' => 'Compacta',
     ];
 
-    public static function validated(array $settings): array
+    public static function validated(array $settings, bool $adjustContrast = false): array
     {
         $hex = ['required', 'string', 'regex:/\A#[0-9a-fA-F]{6}\z/'];
         $theme = Validator::make(['theme' => array_replace(self::DEFAULTS, $settings)], [
@@ -47,6 +47,12 @@ class ThemeSettings
 
         foreach (['primary', 'accent', 'background'] as $key) {
             $theme[$key] = strtoupper($theme[$key]);
+        }
+
+        if ($adjustContrast) {
+            $theme['background'] = self::adjustColor($theme['background'], 255, '#3D4538');
+            $theme['accent'] = self::adjustColor($theme['accent'], 255, '#1A1F16');
+            $theme['primary'] = self::adjustColor($theme['primary'], 0, '#FFFFFF', $theme['background']);
         }
 
         if (self::contrast($theme['primary'], '#FFFFFF') < 4.5 || self::contrast($theme['primary'], $theme['background']) < 4.5) {
@@ -66,6 +72,22 @@ class ThemeSettings
         $theme['offers_first'] = (bool) $theme['offers_first'];
 
         return $theme;
+    }
+
+    private static function adjustColor(string $color, int $target, string ...$referenceColors): string
+    {
+        $originalChannels = array_map(hexdec(...), str_split(substr($color, 1), 2));
+        for ($step = 1; $step <= 20; $step++) {
+            $minimum = min(array_map(fn (string $reference): float => self::contrast($color, $reference), $referenceColors));
+            if ($minimum >= 4.5) {
+                break;
+            }
+
+            $channels = array_map(fn (int $channel): int => (int) round($channel + ($target - $channel) * $step / 20), $originalChannels);
+            $color = sprintf('#%02X%02X%02X', ...$channels);
+        }
+
+        return $color;
     }
 
     private static function contrast(string $first, string $second): float

@@ -60,6 +60,11 @@ class CustomizeStorefront extends Page
         return tenancy()->initialized && (auth()->user()?->can(StorefrontThemeService::PERMISSION) ?? false);
     }
 
+    public function getHeading(): ?string
+    {
+        return null;
+    }
+
     public function mount(StorefrontThemeService $themes): void
     {
         abort_unless(static::canAccess(), 403);
@@ -91,7 +96,6 @@ class CustomizeStorefront extends Page
         $this->theme = $answer['theme'];
         $this->prompt = '';
         $this->updatePreview($themes);
-        $this->dispatch('theme-message');
     }
 
     public function previewChanges(StorefrontThemeService $themes): void

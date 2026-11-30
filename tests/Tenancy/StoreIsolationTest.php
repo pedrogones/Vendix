@@ -249,7 +249,8 @@ class StoreIsolationTest extends TestCase
         Http::fake([
             $gemini => Http::sequence()
                 ->push($this->geminiThemeReply(['primary' => '#6D28D9', 'headline' => 'Mercado Roxo', 'offers_first' => false]))
-                ->push($this->geminiThemeReply(['primary' => 'red; } body { color: red'])),
+                ->push($this->geminiThemeReply(['primary' => 'red; } body { color: red']))
+                ->push($this->geminiThemeReply(['primary' => '#FF69B4', 'accent' => '#6D204C', 'background' => '#B64E83'])),
         ]);
 
         $this->get($first->publicUrl('/admin/personalizar-vitrine'))->assertOk()->assertSee('Salvar rascunho');
@@ -287,6 +288,12 @@ class StoreIsolationTest extends TestCase
             $stale->call('publish')->assertHasErrors('themeState');
             $editor->set('prompt', 'Mude a cor')->call('sendPrompt')->assertHasErrors('prompt')
                 ->assertSet('theme.primary', '#6D28D9');
+            $editor->set('prompt', 'Quero tudo bem rosinha')->call('sendPrompt')->assertHasNoErrors()
+                ->assertSee('Ajustei os tons para manter o texto legível.');
+            $this->assertNotSame('#FF69B4', $editor->get('theme.primary'));
+            $this->assertNotSame('#6D204C', $editor->get('theme.accent'));
+            $this->assertNotSame('#B64E83', $editor->get('theme.background'));
+            $editor->call('reloadDraft')->assertSet('theme.primary', '#6D28D9');
             $this->assertSame(1, StorefrontThemeVersion::query()->count());
         });
         $this->get($first->publicUrl())->assertSee('Mercado Roxo')->assertSee('#6D28D9');
@@ -452,7 +459,7 @@ class StoreIsolationTest extends TestCase
             config(['services.store_assistant.stores' => []]);
 
             config(['services.store_assistant.api_key' => null, 'services.gemini.api_key' => null]);
-            Livewire::test(StoreAssistantPage::class)->assertSee('O chat precisa ser ativado')
+            Livewire::test(StoreAssistantPage::class)->assertSee('O chat está indisponível')
                 ->call('useShortcut', 'low_stock')->assertSee('Esgotado B');
         });
 

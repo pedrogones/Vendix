@@ -79,6 +79,14 @@ Em 30/11/2026, o Laravel usou a chave compartilhada `GEMINI_API_KEY` já configu
 - **Assistente.** O chat consultou estoque baixo e recebimentos de hoje no banco de cada loja. Nas duas lojas, o atalho de recebimentos recusou o perfil sem acesso a relatórios antes de consultar a tabela de pagamentos. A suíte de tenancy foi reexecutada com 193 asserções e respostas simuladas do Gemini.
 - **Ajustes validados.** O editor solicita ao Gemini o tema completo, incluindo os campos preservados. O Assistente recebe só a intenção do Gemini e determina o período de recebimentos no Laravel.
 
+## Redesenho dos dois assistentes
+
+Os dois chats têm uma tela inicial com sugestões, confirmação visual de envio e indicador enquanto a resposta é preparada. Ao iniciar a conversa, o campo passa para o rodapé e o histórico rola dentro do painel. Pressione **Enter** para enviar e **Shift + Enter** para inserir uma quebra de linha. Os atalhos do Assistente do lojista executam consultas rápidas. As sugestões do editor de vitrine preenchem o campo para revisão antes do envio.
+
+Em **Loja → Personalizar vitrine**, a conversa e a prévia aparecem lado a lado quando há espaço. Em telas estreitas, alterne entre **Conversa** e **Prévia da vitrine** para revisar a proposta na mesma sessão. O seletor da prévia simula desktop e celular. **Salvar rascunho** e **Publicar na vitrine** ficam no topo do editor. Quando uma paleta sugerida pelo Gemini tem baixo contraste, o Vendix ajusta os tons para manter o texto legível antes de renderizar a prévia.
+
+O teste no Chrome cobriu 320, 390 e 1.440 px. No Piloto Roxo local, o Gemini respondeu à consulta de estoque e gerou uma paleta para “quero tudo bem rosinha”, confirmada na prévia móvel. A suíte de tenancy passou com 237 asserções no MySQL 8.4.13, incluindo a correção de contraste e os fluxos de rascunho, publicação e restauração.
+
 ## Preparar as duas lojas em homologação
 
 Configure DNS e TLS para a Central e os subdomínios das duas lojas. Use um banco MySQL central de homologação separado. No `.env` do servidor, ajuste os valores a seguir aos domínios e endereços de e-mail reais do piloto.
@@ -113,4 +121,4 @@ O seeder cria `piloto-roxo` e `piloto-azul`, cada uma com seu banco, um administ
 
 Crie o administrador da Central com `php artisan vendix:central-admin seu-email@example.com --name="Administrador da Central"` se ainda não houver uma conta. Com o worker da fila `database` rodando, entre em `/central/login`, abra **Lojas** e use **Reenviar convite** nas duas lojas. Cada responsável define sua senha pelo link recebido e acessa `/admin/login` no próprio subdomínio.
 
-Em cada painel, teste uma proposta em **Loja → Personalizar vitrine** e consulte estoque e recebimentos em **Loja → Assistente do lojista**. A data do recebimento fictício é a data em que o seeder foi executado. Confira a cota e a cobrança da credencial Gemini do ambiente antes de liberar o piloto aos operadores. [Entregas e pendências](STATUS-RELEASES.md#pendências-de-produção)
+Em cada painel, peça uma paleta rosa em **Loja → Personalizar vitrine** e confira a proposta nas prévias desktop e celular. Em **Loja → Assistente do lojista**, envie “Quais produtos estão com estoque baixo?” e confira a resposta com os dados da própria loja. Teste também o atalho de recebimentos. A data do recebimento fictício é a data em que o seeder foi executado. Confira a cota e a cobrança da credencial Gemini do ambiente antes de liberar o piloto aos operadores. [Entregas e pendências](STATUS-RELEASES.md#pendências-de-produção)
