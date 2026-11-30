@@ -68,14 +68,14 @@ class StoreAssistant
 
         $explicitPeriod = ReceiptPeriod::fromQuestion($normalized);
         try {
-            [$intent, $period] = $this->classifier->classify($normalized, $explicitPeriod, $awaitingPeriod);
+            $intent = $this->classifier->classify($normalized, $explicitPeriod, $awaitingPeriod);
         } catch (UnexpectedValueException) {
             return $this->logged($started, 'chat', $this->message('Não consegui interpretar a resposta do assistente. Reformule a pergunta ou use um atalho.', status: 'invalid_reply'));
         } catch (ConnectionException|RuntimeException) {
             return $this->logged($started, 'chat', $this->message('O chat está indisponível no momento. Os atalhos continuam disponíveis.', status: 'provider_unavailable'));
         }
 
-        return $this->logged($started, 'chat', $this->answer($intent, $period), $intent);
+        return $this->logged($started, 'chat', $this->answer($intent, $explicitPeriod), $intent);
     }
 
     public function shortcut(string $key): array

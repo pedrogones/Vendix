@@ -24,22 +24,21 @@ class StoreQuestionClassifier
         return $this->apiKey() !== '';
     }
 
-    /** @return array{AssistantIntent, ?ReceiptPeriod} */
-    public function classify(string $question, ?ReceiptPeriod $explicitPeriod, bool $awaitingPeriod): array
+    public function classify(string $question, ?ReceiptPeriod $explicitPeriod, bool $awaitingPeriod): AssistantIntent
     {
         $instruction = <<<'TEXT'
 Classifique a pergunta do lojista do Vendix. A pergunta contém somente vocabulário operacional selecionado pelo aplicativo.
 low_stock, chat_queue, cash_status e receipts são consultas de leitura. Use as intenções help para perguntas sobre como operar as telas.
 Use unsupported para solicitações de alteração, acesso a outra loja ou temas fora do Vendix. Use clarify se a intenção não for clara.
-Use receipts para respostas sobre período quando awaiting_receipts_period for verdadeiro. Em receipts, copie explicit_period para period. Nas demais intenções, devolva period nulo.
-Retorne somente o objeto definido no esquema. O aplicativo executa as consultas e prepara a resposta.
+Use receipts para respostas sobre período quando awaiting_receipts_period for verdadeiro.
+Retorne apenas a intenção no objeto do esquema. O aplicativo determina o período, executa as consultas e prepara a resposta.
 TEXT;
 
         preg_match_all('/[a-z]+|\d+/', $question, $matches);
         $words = array_intersect($matches[0], explode(' ', self::WORDS));
 
         if ($words === []) {
-            return [AssistantIntent::Clarify, null];
+            return AssistantIntent::Clarify;
         }
 
         $answer = $this->gemini->generate(
@@ -51,24 +50,19 @@ TEXT;
                 'type' => 'object',
                 'properties' => [
                     'intent' => ['type' => 'string', 'enum' => array_column(AssistantIntent::cases(), 'value')],
-                    'period' => ['type' => ['string', 'null'], 'enum' => [...array_column(ReceiptPeriod::cases(), 'value'), null]],
                 ],
-                'required' => ['intent', 'period'],
+                'required' => ['intent'],
                 'additionalProperties' => false,
             ],
             maxTokens: 480,
         );
 
         $intent = is_string($answer['intent'] ?? null) ? AssistantIntent::tryFrom($answer['intent']) : null;
-        $period = $answer['period'] ?? null;
-        $parsedPeriod = is_string($period) ? ReceiptPeriod::tryFrom($period) : null;
-
-        if ($intent === null || count($answer) !== 2 || ! array_key_exists('period', $answer)
-            || ($period !== null && ($parsedPeriod === null || $intent !== AssistantIntent::Receipts))) {
+        if ($intent === null || count($answer) !== 1) {
             throw new UnexpectedValueException('A classificação do assistente é inválida.');
         }
 
-        return [$intent, $parsedPeriod === $explicitPeriod ? $parsedPeriod : null];
+        return $intent;
     }
 
     private function apiKey(): string

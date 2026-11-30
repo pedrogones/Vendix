@@ -307,7 +307,6 @@ class StoreIsolationTest extends TestCase
 
             return Http::response(['candidates' => [['content' => ['parts' => [['text' => json_encode([
                 'intent' => $intent,
-                'period' => $intent === 'receipts' ? $input['explicit_period'] : null,
             ], JSON_THROW_ON_ERROR)]]]]]]);
         }]);
 
