@@ -69,6 +69,12 @@ class StorefrontRelease4bTest extends TestCase
         $this->assertStringContainsString('11911112222', $html);
         $this->assertStringNotContainsString('nao informado', $html);
         $this->assertStringContainsString('hero--fallback', $html);
+        $login = $this->get(route('portal.login'))->assertOk()->getContent();
+        $this->assertStringContainsString('Piloto Roxo', $login);
+        $this->assertStringContainsString('Voltar à loja', $login);
+        $this->assertStringContainsString('auth-card', $login);
+        $this->assertStringNotContainsString('dark:bg-gray-900', $login);
+        $this->assertStringNotContainsString('@vite', $login);
     }
 
     public function test_banner_replaces_color_hero(): void

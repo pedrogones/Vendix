@@ -14,6 +14,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->append(ResolveStore::class);
+        $middleware->redirectGuestsTo(fn () => route('portal.login'));
 
         $middleware->trustProxies(
             at: '*',

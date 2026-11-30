@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\ChatbotController;
 use App\Http\Controllers\ClientAuthController;
+use App\Http\Controllers\CustomerAccountController;
 use App\Http\Controllers\OrderStatusController;
 use App\Http\Controllers\Portal\HomeController;
 use App\Http\Controllers\PublicStoreFileController;
@@ -49,6 +50,9 @@ Route::middleware(RequireStore::class)->group(function (): void {
         ->middleware('throttle:order-status')
         ->name('order-status.token');
 
+    Route::get('conta', [CustomerAccountController::class, 'show'])
+        ->middleware('auth')
+        ->name('portal.account');
     Route::get('login', fn () => view('portal.login'))->name('portal.login');
     Route::post('login', [ClientAuthController::class, 'login']);
     Route::get('register', fn () => view('portal.register'))->name('portal.register');

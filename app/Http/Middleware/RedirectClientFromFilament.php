@@ -10,19 +10,16 @@ class RedirectClientFromFilament
 {
     public function handle(Request $request, Closure $next)
     {
-        if ($request->is('admin/*')) {
-            return $next($request);
-        }
-
         $user = Auth::user();
 
         if ($user) {
-            if (!$user->hasAnyRole()) {
+            if (! $user->hasAnyRole()) {
                 $user->assignRole('Cliente');
             }
 
-            if ($user->roles->count() === 1 && $user->hasRole('Cliente')) {
-                return redirect()->route('initial-page');
+            $isCustomer = $user->roles->count() === 1 && $user->hasRole('Cliente');
+            if ($isCustomer && $request->is('admin', 'admin/*')) {
+                return redirect()->route('portal.account');
             }
         }
 
