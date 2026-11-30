@@ -44,7 +44,7 @@ class PilotAzulCatalogSeeder extends Seeder
         'instagram' => 'https://instagram.com/adegaazul',
         'facebook' => 'https://facebook.com/adegaazul',
         'legal_notice' => 'Venda proibida para menores de 18 anos. Beba com moderação. CNPJ de demonstração do piloto Vendix.',
-        'hero_fallback' => '#F5C400',
+        'hero_fallback' => '#122033',
     ];
 
     public function run(?StoreManager $manager = null): void
@@ -121,15 +121,26 @@ class PilotAzulCatalogSeeder extends Seeder
         $row->save();
 
         $banner = $dir.DIRECTORY_SEPARATOR.'banner.jpg';
-        if (! is_file($banner) || StorefrontBanner::query()->where('image_path', 'storefront/azul-banner.jpg')->exists()) {
+        if (! is_file($banner)) {
             return;
         }
-        $disk->put('storefront/azul-banner.jpg', (string) file_get_contents($banner));
+        $path = 'storefront/azul-banner.jpg';
+        $disk->put($path, (string) file_get_contents($banner));
+        $row = StorefrontBanner::query()->where('image_path', $path)->first();
+        if ($row) {
+            $row->update([
+                'title' => 'Adega Azul',
+                'subtitle' => 'Gelada no bairro · retirada ou entrega',
+                'is_active' => true,
+            ]);
+
+            return;
+        }
         StorefrontBanner::query()->create([
             'title' => 'Adega Azul',
             'subtitle' => 'Gelada no bairro · retirada ou entrega',
             'link' => '#catalogo',
-            'image_path' => 'storefront/azul-banner.jpg',
+            'image_path' => $path,
             'sort' => 1,
             'is_active' => true,
         ]);
