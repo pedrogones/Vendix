@@ -5,10 +5,10 @@
     --citrico: #ffc107;
     --tinta: #3e3e3e;
     --tinta-soft: #717171;
-    --borda: #ebebeb;
+    --borda: color-mix(in srgb, var(--folha) 22%, #e8e8e8);
     --max: 1120px;
     --fonte-titulo: "DM Sans", system-ui, sans-serif;
-    --sombra: 0 4px 16px rgba(0, 0, 0, .06);
+    --sombra: 0 4px 18px color-mix(in srgb, var(--folha) 22%, transparent);
 }
 * { box-sizing: border-box; }
 body {

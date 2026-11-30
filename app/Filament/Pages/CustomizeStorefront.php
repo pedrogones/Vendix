@@ -7,6 +7,7 @@ use App\Models\StorefrontThemeVersion;
 use App\Services\AssistantHistory;
 use App\Services\Storefront\GeminiThemeAssistant;
 use App\Services\Storefront\StorefrontThemeService;
+use App\Services\Storefront\StoreSettingsService;
 use App\Services\Storefront\ThemeSettings;
 use BackedEnum;
 use Filament\Notifications\Notification;
@@ -90,6 +91,9 @@ class CustomizeStorefront extends Page
 
         RateLimiter::hit($key, 60);
         $answer = $assistant->suggest($this->prompt, $current, $history->storefrontContext());
+        if (filled($answer['store_name'] ?? null)) {
+            app(StoreSettingsService::class)->renameTradeName((string) $answer['store_name']);
+        }
         $history->append(AssistantHistory::STOREFRONT, $this->prompt, ['text' => $answer['message']]);
         $this->resetPage(AssistantHistory::PAGE);
         $this->theme = $answer['theme'];

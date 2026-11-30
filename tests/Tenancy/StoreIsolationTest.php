@@ -340,7 +340,8 @@ class StoreIsolationTest extends TestCase
             $gemini => Http::sequence()
                 ->push($this->geminiThemeReply(['primary' => '#6D28D9', 'headline' => 'Mercado Roxo', 'offers_first' => false]))
                 ->push($this->geminiThemeReply(['primary' => 'red; } body { color: red']))
-                ->push($this->geminiThemeReply(['primary' => '#FF69B4', 'accent' => '#6D204C', 'background' => '#B64E83'])),
+                ->push($this->geminiThemeReply(['primary' => '#FF69B4', 'accent' => '#6D204C', 'background' => '#B64E83']))
+                ->push($this->geminiThemeReply(['headline' => 'Armazém Imports'], 'Armazém Imports')),
         ]);
 
         $this->get($first->publicUrl('/admin/personalizar-vitrine'))->assertOk()->assertSee('Salvar rascunho');
@@ -390,6 +391,9 @@ class StoreIsolationTest extends TestCase
             $this->assertNotSame('#B64E83', $editor->get('theme.background'));
             $editor->call('reloadDraft')->assertSet('theme.primary', '#6D28D9');
             $this->assertSame(1, StorefrontThemeVersion::query()->count());
+            $editor->set('prompt', 'Muda o nome para Armazém Imports')->call('sendPrompt')->assertHasNoErrors()
+                ->assertSet('theme.headline', 'Armazém Imports');
+            $this->assertSame('Armazém Imports', app(StoreSettingsService::class)->current()->trade_name);
         });
         $this->get($first->publicUrl())->assertSee('Mercado Roxo')->assertSee('#6D28D9');
         $this->get($second->publicUrl())->assertDontSee('Mercado Roxo')->assertDontSee('#6D28D9');
@@ -429,12 +433,15 @@ class StoreIsolationTest extends TestCase
         $this->withCookie($operatorCookie, $operatorSession)->get($second->publicUrl('/admin/personalizar-vitrine'))->assertForbidden();
     }
 
-    private function geminiThemeReply(array $changes): array
+    private function geminiThemeReply(array $changes, ?string $storeName = null): array
     {
-        return ['candidates' => [['content' => ['parts' => [['text' => json_encode([
+        $payload = [
             'message' => 'Preparei uma proposta para a sua prévia.',
             'changes' => $changes,
-        ], JSON_THROW_ON_ERROR)]]]]]];
+            'store_name' => $storeName,
+        ];
+
+        return ['candidates' => [['content' => ['parts' => [['text' => json_encode($payload, JSON_THROW_ON_ERROR)]]]]]];
     }
 
     private function verifyStoreAssistant(StoreManager $manager, Store $first, Store $second): void

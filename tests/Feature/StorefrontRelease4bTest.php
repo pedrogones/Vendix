@@ -84,6 +84,27 @@ class StorefrontRelease4bTest extends TestCase
         $this->assertStringNotContainsString('hero--fallback', $html);
     }
 
+    public function test_assistant_rename_saves_trade_name_and_matching_banner(): void
+    {
+        Storage::fake('public');
+        app(StoreSettingsService::class)->save([
+            'trade_name' => 'Piloto Roxo',
+            'pickup_enabled' => true,
+        ]);
+        StorefrontBanner::query()->create([
+            'title' => 'Piloto Roxo',
+            'image_path' => UploadedFile::fake()->image('hero.jpg', 800, 320)->store('storefront', 'public'),
+            'sort' => 1,
+            'is_active' => true,
+        ]);
+
+        app(StoreSettingsService::class)->renameTradeName('Armazém Imports');
+
+        $this->assertSame('Armazém Imports', app(StoreSettingsService::class)->current()->trade_name);
+        $this->assertSame('Armazém Imports', StorefrontBanner::query()->value('title'));
+        $this->assertStringContainsString('Armazém Imports', $this->get(route('vitrine.preview'))->getContent());
+    }
+
     public function test_cart_add_uses_same_session_cart(): void
     {
         $product = app(ProductWriteService::class)->save([

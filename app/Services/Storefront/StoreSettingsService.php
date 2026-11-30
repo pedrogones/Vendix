@@ -90,6 +90,24 @@ class StoreSettingsService
         return $row;
     }
 
+    public function renameTradeName(string $name): StoreSetting
+    {
+        $name = trim($name);
+        $row = $this->current();
+        $previous = $row->trade_name;
+        $payload = $row->only([
+            'trade_name', 'legal_name', 'cnpj', 'phone', 'address', 'city', 'hours',
+            'pickup_enabled', 'delivery_text', 'instagram', 'facebook', 'legal_notice', 'hero_fallback',
+        ]);
+        $payload['trade_name'] = $name;
+        $saved = $this->save($payload);
+        if (filled($previous) && $previous !== $name) {
+            StorefrontBanner::query()->where('title', $previous)->update(['title' => $name]);
+        }
+
+        return $saved;
+    }
+
     public function addBanner(UploadedFile $image, array $input): StorefrontBanner
     {
         if (StorefrontBanner::query()->count() >= 5) {
