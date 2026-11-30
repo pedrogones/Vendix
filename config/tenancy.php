@@ -26,7 +26,7 @@ return [
     'database' => [
         'central_connection' => env('DB_CONNECTION', 'sqlite'),
         'template_tenant_connection' => null,
-        'prefix' => 'vendix_',
+        'prefix' => (string) env('VENDIX_DB_PREFIX').'vendix_',
         'suffix' => '',
         'managers' => ['mysql' => MySQLDatabaseManager::class],
     ],

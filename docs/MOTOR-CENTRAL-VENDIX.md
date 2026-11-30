@@ -4,7 +4,7 @@ A central administra o cadastro e o ciclo de vida das lojas. Cada loja usa o pai
 
 ## Configuração da central
 
-1. Crie um banco MySQL vazio para a central. Aponte DB_DATABASE para ele e configure a conexão com DB_CONNECTION=mysql e as variáveis DB_* individuais. A conta deve poder criar os bancos com prefixo vendix_, executar as migrations e acessar o banco da loja adotada.
+1. Crie um banco MySQL vazio para a central. Aponte DB_DATABASE para ele e configure a conexão com DB_CONNECTION=mysql e as variáveis DB_* individuais. A conta deve poder criar os bancos das lojas, executar as migrations e acessar o banco da loja adotada. Por padrão, os bancos novos têm nomes `vendix_<uuid>`. Em hospedagem que exige o prefixo da conta, defina `VENDIX_DB_PREFIX` com o prefixo e o sublinhado. Com `VENDIX_DB_PREFIX=ndevtec1_`, os nomes começam com `ndevtec1_vendix_`.
 2. Defina VENDIX_TENANCY=true, VENDIX_CENTRAL_HOST e VENDIX_STORE_DOMAIN. Por exemplo, central.vendix.example e vendix.example. Configure APP_URL com o endereço da central, o DNS dos subdomínios, TLS em produção e o roteamento de todos os hosts para o diretório public. Se houver proxy, preserve o cabeçalho Host e informe seu IP ou rede em VENDIX_TRUSTED_PROXIES.
 3. Preserve a APP_KEY da instalação existente e configure o envio de e-mail. Use HTTPS e cookies seguros em produção. O armazenamento em storage/app/tenants deve ser compartilhado entre instâncias que atendam as mesmas lojas.
 4. Execute os comandos da central:
@@ -98,6 +98,7 @@ APP_URL=https://central.hml.example.com
 VENDIX_TENANCY=true
 VENDIX_CENTRAL_HOST=central.hml.example.com
 VENDIX_STORE_DOMAIN=hml.example.com
+VENDIX_DB_PREFIX=null
 VENDIX_ASSISTANT_STORES=piloto-roxo,piloto-azul
 DB_CONNECTION=mysql
 DB_DATABASE=vendix_hml_central
@@ -106,6 +107,8 @@ QUEUE_CONNECTION=database
 ```
 
 Preencha `APP_KEY`, `DB_HOST`, `DB_PORT`, `DB_USERNAME` e `DB_PASSWORD` conforme o ambiente. Configure o SMTP e o remetente para entregar os convites. Para usar a mesma chave do Gemini nos dois recursos, preencha `GEMINI_API_KEY` e deixe `GEMINI_THEME_API_KEY` e `GEMINI_ASSISTANT_API_KEY` vazias. Os dois recursos usam Gemini 3.5 Flash-Lite por padrão.
+
+Quando o cPanel impõe um prefixo, ajuste `VENDIX_DB_PREFIX` e confirme com a hospedagem se o usuário MySQL pode executar `CREATE DATABASE` para os nomes resultantes. O nome do banco é salvo no cadastro de cada loja. Se um piloto já ficou com falha ao tentar criar um banco com o prefixo anterior, confira o nome salvo na Central antes de retomar o seeder.
 
 Depois de implantar o código e as dependências, aplique a configuração e rode o seeder a partir da raiz do projeto.
 
