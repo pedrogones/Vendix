@@ -62,7 +62,7 @@ Depois do pós-deploy, o perfil Admin da loja recebe a permissão de abrir **Loj
 
 Configure GEMINI_ASSISTANT_API_KEY para o chat ou reutilize GEMINI_API_KEY. O modelo padrão é Gemini 3.5 Flash-Lite, selecionável por GEMINI_ASSISTANT_MODEL. Para pilotar, configure VENDIX_ASSISTANT_STORES com os slugs separados por vírgula. Uma lista vazia habilita a página para todos os tenants ativos que tenham a permissão.
 
-Os recebimentos podem ser consultados para hoje, ontem, últimos 7 dias ou últimos 30 dias. O Gemini classifica a intenção a partir do vocabulário operacional e do contexto do período. O Laravel interpreta o recorte a partir da pergunta, consulta os dados da loja e exibe os resultados no fuso de negócio usado no relatório. Os eventos store_assistant.request registram loja, resultado, tipo da consulta e duração, sem gravar a conversa.
+Os recebimentos podem ser consultados para hoje, ontem, últimos 7 dias ou últimos 30 dias. O Gemini classifica a intenção a partir do vocabulário operacional e do contexto do período. O Laravel interpreta o recorte a partir da pergunta, consulta os dados da loja e exibe os resultados no fuso de negócio usado no relatório. Os eventos store_assistant.request registram loja, resultado, tipo da consulta e duração.
 
 Para o piloto com operadores, use a credencial do ambiente de homologação. Compare as respostas com as telas de usuários autorizados e teste a recusa com uma conta sem acesso a relatórios ou caixa. [Plano e aceite da Release 3](plans/2026-11-29-release-3-assistente-lojista.md)
 
@@ -82,6 +82,8 @@ Em 30/11/2026, o Laravel usou a chave compartilhada `GEMINI_API_KEY` já configu
 ## Redesenho dos dois assistentes
 
 Os dois chats têm uma tela inicial com sugestões, confirmação visual de envio e indicador enquanto a resposta é preparada. Ao iniciar a conversa, o campo passa para o rodapé e o histórico rola dentro do painel. Pressione **Enter** para enviar e **Shift + Enter** para inserir uma quebra de linha. Os atalhos do Assistente do lojista executam consultas rápidas. As sugestões do editor de vitrine preenchem o campo para revisão antes do envio.
+
+Cada usuário tem um histórico por assistente no banco da própria loja. Ao voltar ao painel, a conversa reabre nas mensagens recentes. Use **Mais antigas** para consultar os trechos anteriores. Perguntas e respostas são criptografadas com a `APP_KEY`. O Assistente do lojista omite perguntas que identifica como privadas e revalida as permissões atuais antes de mostrar respostas com dados da operação. Ao atualizar, aplique as migrations das lojas com `php artisan vendix:migrate-stores --force`.
 
 Em **Loja → Personalizar vitrine**, a conversa e a prévia aparecem lado a lado quando há espaço. Em telas estreitas, alterne entre **Conversa** e **Prévia da vitrine** para revisar a proposta na mesma sessão. O seletor da prévia simula desktop e celular. **Salvar rascunho** e **Publicar na vitrine** ficam no topo do editor. Quando uma paleta sugerida pelo Gemini tem baixo contraste, o Vendix ajusta os tons para manter o texto legível antes de renderizar a prévia.
 

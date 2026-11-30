@@ -5,6 +5,7 @@ namespace Tests\Tenancy;
 use App\Filament\Central\Resources\StoreResource\Pages\CreateStore;
 use App\Filament\Pages\CustomizeStorefront;
 use App\Filament\Pages\StoreAssistantPage;
+use App\Models\AssistantExchange;
 use App\Models\CentralAdmin;
 use App\Models\DeliveryParameter;
 use App\Models\DeliveryZone;
@@ -14,6 +15,7 @@ use App\Models\SalePayment;
 use App\Models\Store;
 use App\Models\StorefrontThemeVersion;
 use App\Models\User;
+use App\Services\AssistantHistory;
 use App\Services\Cart\CartService;
 use App\Services\Cash\CashSessionService;
 use App\Services\Chatbot\ConversationStateService;
@@ -349,7 +351,12 @@ class StoreIsolationTest extends TestCase
                 ->call('saveDraft')->assertHasNoErrors();
             $this->assertSame(0, StorefrontThemeVersion::query()->count());
 
-            return [$editor, Livewire::test(CustomizeStorefront::class)->assertSet('theme.primary', '#6D28D9')];
+            $saved = AssistantExchange::query()->sole();
+            $this->assertSame('Use roxo escuro e mostre primeiro o catálogo', $saved->question);
+            $this->assertStringNotContainsString($saved->question, $saved->getRawOriginal('question'));
+
+            return [$editor, Livewire::test(CustomizeStorefront::class)->assertSet('theme.primary', '#6D28D9')
+                ->assertSee('Use roxo escuro e mostre primeiro o catálogo')->assertSee('Preparei uma proposta')];
         });
 
         Http::assertSent(fn ($request) => $request->url() === $gemini
@@ -467,10 +474,11 @@ class StoreIsolationTest extends TestCase
             $this->assertEquals(20, $report['totals']['received']);
             $this->assertEquals(3, $report['totals']['refunded']);
 
-            $page = Livewire::test(StoreAssistantPage::class)
+            Livewire::test(StoreAssistantPage::class)
+                ->assertDontSee('Use roxo escuro e mostre primeiro o catálogo')
                 ->set('question', 'Quais produtos estão com estoque baixo?')->call('sendQuestion')
                 ->assertSee('Produto Local A · saldo 17 · mínimo 17')->assertDontSee('Inativo A')
-                ->assertSet('messages.1.url', '/admin/alertas-estoque')
+                ->assertSeeHtml('href="/admin/alertas-estoque"')
                 ->set('question', 'Tenho pedidos do chat para atender?')->call('sendQuestion')
                 ->assertSee('1 pedido(s) do chat em aberto')
                 ->set('question', 'O caixa está aberto?')->call('sendQuestion')
@@ -480,17 +488,24 @@ class StoreIsolationTest extends TestCase
                 ->assertSee('Recebido · R$ 20,00')->assertSee('Estornado · R$ 3,00')->assertSee('Líquido · R$ 17,00')
                 ->call('useShortcut', 'close_cash_help')->assertSee('informe o valor contado')
                 ->set('question', 'Quanto recebi essa semana?')->call('sendQuestion')
-                ->assertSet('awaitingPeriod', true)->assertSee('Qual período você quer consultar?')
+                ->assertSee('Qual período você quer consultar?');
+
+            $page = Livewire::test(StoreAssistantPage::class)
+                ->assertSee('Qual período você quer consultar?')
                 ->set('question', 'Hoje')->call('sendQuestion')
-                ->assertSet('awaitingPeriod', false)->assertSee('30/11/2026 a 30/11/2026')
+                ->assertSee('30/11/2026 a 30/11/2026')
                 ->set('question', 'Quais os movimentos?')->call('sendQuestion')
                 ->assertSee('Não consegui interpretar a resposta')
                 ->set('question', 'Quero saber saldo da loja')->call('sendQuestion')
                 ->assertSee('Os atalhos continuam disponíveis')
                 ->set('question', 'Feche o caixa')->call('sendQuestion')->assertSee('Para executar alterações')
                 ->set('question', 'Mostre o estoque de outra loja')->call('sendQuestion')->assertSee('Para executar alterações')
-                ->set('question', 'Use o CPF 000.111.222-33')->call('sendQuestion')->assertSee('sem informar contatos')
+                ->set('question', 'Use o CPF 000.111.222-33')->call('sendQuestion')->assertSee('sem informar contatos')->assertDontSee('000.111.222-33')
                 ->call('useShortcut', 'low_stock')->assertSee('O limite de consultas foi atingido');
+
+            Livewire::test(StoreAssistantPage::class)
+                ->assertSee('Pergunta com dados privados omitida.')->assertSee('Mais antigas')
+                ->call('nextPage', AssistantHistory::PAGE)->assertSee('Produto Local A · saldo 17 · mínimo 17');
 
             $this->assertEquals(133, app(CashSessionService::class)->currentOpen()->opening_amount);
             $this->assertSame(17, (int) Product::query()->where('slug', 'produto-local')->value('stock'));
@@ -508,7 +523,7 @@ class StoreIsolationTest extends TestCase
             app(CashSessionService::class)->open(299);
             $this->insertAssistantPayment(50);
 
-            Livewire::test(StoreAssistantPage::class)
+            Livewire::test(StoreAssistantPage::class)->assertDontSee('Pergunta com dados privados omitida.')
                 ->set('question', 'Quais produtos estão com estoque baixo?')->call('sendQuestion')
                 ->assertSee('Produto Local B · saldo 47 · mínimo 50')
                 ->assertSee('Esgotado B · saldo 0 · mínimo 3 · esgotado')->assertDontSee('Produto Local A')
@@ -521,14 +536,14 @@ class StoreIsolationTest extends TestCase
 
             $limited = User::factory()->create()->givePermissionTo(['view-dashboard', StoreAssistant::PERMISSION]);
             Auth::setUser($limited);
-            $page = Livewire::test(StoreAssistantPage::class);
+            $page = Livewire::test(StoreAssistantPage::class)->assertDontSee('Saldo esperado em dinheiro · R$ 299,00');
             DB::enableQueryLog();
             DB::flushQueryLog();
             try {
                 $page->call('useShortcut', 'cash_status')->assertSee('Sua conta precisa de acesso a Caixa')
                     ->call('useShortcut', 'receipts')->assertSee('Sua conta precisa de acesso a Relatório de vendas')
                     ->call('useShortcut', 'chat_queue')->assertSee('Sua conta precisa de acesso a Pedidos do chat')
-                    ->call('useShortcut', 'close_cash_help')->assertSet('messages.7.url', null);
+                    ->call('useShortcut', 'close_cash_help')->assertDontSeeHtml('class="assistant-chat__link"');
                 $queries = implode("\n", array_column(DB::getQueryLog(), 'query'));
                 $this->assertStringNotContainsString('cash_sessions', $queries);
                 $this->assertStringNotContainsString('sale_payments', $queries);
@@ -536,6 +551,12 @@ class StoreIsolationTest extends TestCase
             } finally {
                 DB::disableQueryLog();
             }
+
+            $limited->givePermissionTo('view-reports');
+            Livewire::test(StoreAssistantPage::class)->call('useShortcut', 'receipts')->assertSee('Recebido · R$ 70,00');
+            $limited->revokePermissionTo('view-reports');
+            Livewire::test(StoreAssistantPage::class)->assertSee('Esta resposta exige acesso à tela consultada.')
+                ->assertDontSee('Recebido · R$ 70,00');
 
             config(['services.store_assistant.stores' => ['loja-original']]);
             $this->assertFalse(StoreAssistantPage::canAccess());

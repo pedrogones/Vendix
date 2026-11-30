@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Models\StorefrontTheme;
 use App\Models\StorefrontThemeVersion;
+use App\Services\AssistantHistory;
 use App\Services\Storefront\GeminiThemeAssistant;
 use App\Services\Storefront\StorefrontThemeService;
 use App\Services\Storefront\ThemeSettings;
@@ -37,6 +38,9 @@ class CustomizeStorefront extends Page
     public string $storeId;
 
     #[Locked]
+    public int $viewerId;
+
+    #[Locked]
     public int $revision = 0;
 
     #[Locked]
@@ -47,9 +51,6 @@ class CustomizeStorefront extends Page
 
     #[Locked]
     public ?int $previewedVersion = null;
-
-    #[Locked]
-    public array $messages = [];
 
     public array $theme = [];
 
@@ -69,10 +70,11 @@ class CustomizeStorefront extends Page
     {
         abort_unless(static::canAccess(), 403);
         $this->storeId = tenant('id');
+        $this->viewerId = (int) auth()->id();
         $this->loadState($themes->state(), $themes);
     }
 
-    public function sendPrompt(GeminiThemeAssistant $assistant, StorefrontThemeService $themes): void
+    public function sendPrompt(GeminiThemeAssistant $assistant, StorefrontThemeService $themes, AssistantHistory $history): void
     {
         $this->authorizeEditor();
         $this->prompt = trim($this->prompt);
@@ -87,12 +89,9 @@ class CustomizeStorefront extends Page
         }
 
         RateLimiter::hit($key, 60);
-        $answer = $assistant->suggest($this->prompt, $current, $this->messages);
-        $this->messages = array_slice([
-            ...$this->messages,
-            ['role' => 'user', 'text' => $this->prompt],
-            ['role' => 'assistant', 'text' => $answer['message']],
-        ], -12);
+        $answer = $assistant->suggest($this->prompt, $current, $history->storefrontContext());
+        $history->append(AssistantHistory::STOREFRONT, $this->prompt, ['text' => $answer['message']]);
+        $this->resetPage(AssistantHistory::PAGE);
         $this->theme = $answer['theme'];
         $this->prompt = '';
         $this->updatePreview($themes);
@@ -144,12 +143,16 @@ class CustomizeStorefront extends Page
     protected function getViewData(): array
     {
         $this->authorizeEditor();
+        $history = app(AssistantHistory::class);
+        $page = $history->page(AssistantHistory::STOREFRONT, 6);
 
         return [
             'hasAssistant' => app(GeminiThemeAssistant::class)->configured(),
             'typefaces' => ThemeSettings::TYPEFACES,
             'densities' => ThemeSettings::DENSITIES,
             'versions' => StorefrontThemeVersion::query()->latest('id')->simplePaginate(6, pageName: 'themeVersions'),
+            'history' => $page,
+            'messages' => $history->messages($page->getCollection()),
         ];
     }
 
@@ -171,6 +174,6 @@ class CustomizeStorefront extends Page
 
     private function authorizeEditor(): void
     {
-        abort_unless(static::canAccess() && $this->storeId === tenant('id'), 403);
+        abort_unless(static::canAccess() && $this->storeId === tenant('id') && $this->viewerId === (int) auth()->id(), 403);
     }
 }

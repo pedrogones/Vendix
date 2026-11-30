@@ -1,5 +1,5 @@
 @props([
-    'name', 'title', 'description', 'messages', 'field', 'action', 'limit', 'placeholder', 'enabled',
+    'name', 'title', 'description', 'messages', 'history', 'field', 'action', 'limit', 'placeholder', 'enabled',
     'waitingText', 'unavailableText', 'studio' => false,
 ])
 
@@ -8,7 +8,7 @@
 @endassets
 
 <section {{ $attributes->class(['assistant-chat', 'assistant-chat--studio' => $studio]) }} aria-labelledby="{{ $field }}-chat-title"
-    data-empty="{{ $messages === [] ? 'true' : 'false' }}" x-bind:class="{ 'assistant-chat--busy': busy }"
+    data-empty="{{ $messages === [] ? 'true' : 'false' }}" x-bind:class="{ 'assistant-chat--busy': busy }" x-init="scrollToLatest()"
     x-data="{
         draft: $wire.entangle(@js($field)),
         pending: '',
@@ -47,6 +47,19 @@
         @endif
     </header>
 
+    @if ($history->hasPages())
+        <nav class="assistant-chat__history" aria-label="Histórico da conversa">
+            @if ($history->hasMorePages())
+                <button type="button" class="assistant-chat__suggestion" wire:click="nextPage('{{ $history->getPageName() }}')"
+                    wire:loading.attr="disabled" x-bind:disabled="busy">Mais antigas</button>
+            @endif
+            @unless ($history->onFirstPage())
+                <button type="button" class="assistant-chat__suggestion" wire:click="previousPage('{{ $history->getPageName() }}')"
+                    wire:loading.attr="disabled" x-bind:disabled="busy">Mais recentes</button>
+            @endunless
+        </nav>
+    @endif
+
     <div class="assistant-chat__transcript" x-ref="transcript" role="log" aria-label="Conversa" aria-live="polite">
         <div class="assistant-chat__content">
             @if ($messages === [])
@@ -57,14 +70,14 @@
                 </div>
             @endif
 
-            @foreach ($messages as $index => $item)
+            @foreach ($messages as $item)
                 @if ($item['role'] === 'user')
-                    <article class="assistant-chat__user" wire:key="{{ $field }}-message-{{ $index }}">
+                    <article class="assistant-chat__user" wire:key="{{ $field }}-message-{{ $item['key'] }}">
                         <span class="sr-only">Você</span>
                         <p>{{ $item['text'] }}</p>
                     </article>
                 @else
-                    <article class="assistant-chat__reply" wire:key="{{ $field }}-message-{{ $index }}">
+                    <article class="assistant-chat__reply" wire:key="{{ $field }}-message-{{ $item['key'] }}">
                         <span class="assistant-chat__mark" aria-hidden="true"><x-heroicon-s-sparkles /></span>
                         <div class="assistant-chat__answer">
                             <span class="assistant-chat__author">Vendix</span>

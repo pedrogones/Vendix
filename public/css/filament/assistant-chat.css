@@ -90,6 +90,15 @@
     letter-spacing: 0.01em;
 }
 
+.assistant-chat__history {
+    display: flex;
+    flex-wrap: wrap;
+    flex: none;
+    gap: 0.5rem;
+    padding: 0.5rem var(--chat-gutter);
+    border-bottom: 1px solid var(--chat-line);
+}
+
 .assistant-chat__transcript {
     flex: 1 1 0;
     min-height: 0;

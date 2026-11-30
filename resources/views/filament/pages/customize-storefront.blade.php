@@ -24,9 +24,9 @@
         @enderror
         @if ($errors->has('theme') || $errors->has('theme.*'))
             <ul class="storefront-editor__errors" role="alert">
-                @foreach ($errors->getMessages() as $field => $messages)
+                @foreach ($errors->getMessages() as $field => $fieldErrors)
                     @if ($field === 'theme' || str_starts_with($field, 'theme.'))
-                        @foreach ($messages as $error)
+                        @foreach ($fieldErrors as $error)
                             <li>{{ $error }}</li>
                         @endforeach
                     @endif
@@ -47,7 +47,7 @@
             <x-vendix.assistant-chat id="theme-conversation" class="storefront-editor__conversation" studio
                 name="Assistente de vitrine" title="Que cara sua vitrine vai ter?"
                 description="Descreva as cores, o título ou o estilo do catálogo. Veja a proposta antes de publicar."
-                :messages="$messages" field="prompt" action="sendPrompt" :limit="600" :enabled="$hasAssistant"
+                :messages="$messages" :history="$history" field="prompt" action="sendPrompt" :limit="600" :enabled="$hasAssistant"
                 placeholder="Descreva sua ideia…" waiting-text="Criando uma proposta…"
                 unavailable-text="O chat está indisponível. Abra a edição manual abaixo para alterar a vitrine.">
                 @if ($hasAssistant)

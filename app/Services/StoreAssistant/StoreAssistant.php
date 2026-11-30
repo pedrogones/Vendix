@@ -53,13 +53,14 @@ class StoreAssistant
         abort_unless(self::canAccess(), 403);
         $started = hrtime(true);
 
-        if (! $this->reserveRequest()) {
-            return $this->logged($started, 'chat', $this->message('O limite de consultas foi atingido. Aguarde um minuto e tente novamente.', status: 'limited'));
-        }
-
+        $reserved = $this->reserveRequest();
         $normalized = trim(preg_replace('/\s+/', ' ', Str::ascii(Str::lower($question))) ?? '');
         if (preg_match('/(?:\S+@\S+|https?:\/\/|(?:\d[\s().+-]*){8,}|\b(?:cpf|cnpj|senha|token|credencial|endereco|logradouro|chave pix|chave api)\b)/', $normalized)) {
             return $this->logged($started, 'chat', $this->message('Faça a pergunta usando apenas os dados da operação, sem informar contatos, documentos ou credenciais.', status: 'private_input'));
+        }
+
+        if (! $reserved) {
+            return $this->logged($started, 'chat', $this->message('O limite de consultas foi atingido. Aguarde um minuto e tente novamente.', status: 'limited'));
         }
 
         if (preg_match('/^(?:por favor[,\s]+)?(?:abra|feche|reponha|mude|altere|cancele|exclua|publique|zere|execute)\b|\b(?:outra loja|outras lojas|outro tenant|todas as lojas)\b/', $normalized)) {
@@ -90,6 +91,20 @@ class StoreAssistant
         }
 
         return $this->logged($started, 'shortcut', $this->answer($intent, ReceiptPeriod::Today), $intent);
+    }
+
+    public static function visibleHistoryReply(array $reply): array
+    {
+        $page = $reply['page'];
+        $canOpenPage = $page && $page::canAccess();
+        if ($reply['requiresPageAccess'] && ! $canOpenPage) {
+            $reply['text'] = 'Esta resposta exige acesso à tela consultada.';
+            $reply['awaitingPeriod'] = false;
+        }
+
+        $reply['url'] = $canOpenPage && filled($reply['label']) ? $page::getUrl(isAbsolute: false, panel: 'admin') : null;
+
+        return $reply;
     }
 
     private function answer(AssistantIntent $intent, ?ReceiptPeriod $period = null): array
@@ -135,7 +150,7 @@ class StoreAssistant
             $lines[] = "{$product->name} · saldo {$product->stock} · mínimo {$product->min_stock}$status";
         }
 
-        return $this->message(implode("\n", $lines), StockAlerts::class, 'Abrir alertas de estoque');
+        return $this->message(implode("\n", $lines), StockAlerts::class, 'Abrir alertas de estoque', requiresPageAccess: true);
     }
 
     private function chatQueue(): array
@@ -148,27 +163,28 @@ class StoreAssistant
             $lines[] = (Sale::FULFILLMENT_STATUS_LABELS[$status] ?? 'Sem situação definida')." · $count";
         }
 
-        return $this->message(implode("\n", $lines), ChatOrders::class, 'Abrir pedidos do chat');
+        return $this->message(implode("\n", $lines), ChatOrders::class, 'Abrir pedidos do chat', requiresPageAccess: true);
     }
 
     private function cashStatus(): array
     {
         $current = $this->cash->currentOpen();
         if (! $current) {
-            return $this->message('A loja está sem caixa aberto no momento.', CashRegister::class, 'Ver caixa');
+            return $this->message('A loja está sem caixa aberto no momento.', CashRegister::class, 'Ver caixa', requiresPageAccess: true);
         }
 
         $summary = $this->cash->summary($current);
         $date = $current->opened_at->setTimezone(config('app.business_timezone'))->format('d/m/Y H:i');
 
         return $this->message("Caixa aberto desde $date.\nAbertura · ".$this->money($summary['opening_amount'])
-            ."\nSaldo esperado em dinheiro · ".$this->money($summary['expected_cash']), CashRegister::class, 'Ver caixa');
+            ."\nSaldo esperado em dinheiro · ".$this->money($summary['expected_cash']), CashRegister::class, 'Ver caixa', requiresPageAccess: true);
     }
 
     private function receipts(?ReceiptPeriod $period): array
     {
         if ($period === null) {
-            return $this->message('Qual período você quer consultar? Escolha hoje, ontem, últimos 7 dias ou últimos 30 dias.', awaitingPeriod: true, status: 'clarifying');
+            return $this->message('Qual período você quer consultar? Escolha hoje, ontem, últimos 7 dias ou últimos 30 dias.',
+                SalesReport::class, awaitingPeriod: true, status: 'clarifying', requiresPageAccess: true);
         }
 
         [$start, $end] = $period->dates($this->activity->today());
@@ -176,7 +192,7 @@ class StoreAssistant
         $range = $start->format('d/m/Y').' a '.$end->format('d/m/Y').' ('.$start->timezoneName.')';
 
         return $this->message("$range\nRecebido · ".$this->money($totals['received'])."\nEstornado · ".$this->money($totals['refunded'])
-            ."\nLíquido · ".$this->money($totals['net']), SalesReport::class, 'Abrir relatório de vendas');
+            ."\nLíquido · ".$this->money($totals['net']), SalesReport::class, 'Abrir relatório de vendas', requiresPageAccess: true);
     }
 
     private function denied(string $area): array
@@ -190,13 +206,15 @@ class StoreAssistant
         ?string $label = null,
         bool $awaitingPeriod = false,
         string $status = 'answered',
+        bool $requiresPageAccess = false,
     ): array {
         return [
             'text' => $text,
-            'url' => $page && $page::canAccess() ? $page::getUrl(isAbsolute: false, panel: 'admin') : null,
+            'page' => $page,
             'label' => $label,
             'awaitingPeriod' => $awaitingPeriod,
             'status' => $status,
+            'requiresPageAccess' => $requiresPageAccess,
         ];
     }
 

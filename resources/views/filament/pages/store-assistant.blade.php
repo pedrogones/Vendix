@@ -11,7 +11,7 @@
 
     <x-vendix.assistant-chat name="Assistente do lojista" title="Como posso ajudar sua loja?"
         description="Consulte estoque, pedidos, caixa e recebimentos em uma conversa."
-        :messages="$messages" field="question" action="sendQuestion" :limit="500" :enabled="$hasClassifier"
+        :messages="$messages" :history="$history" field="question" action="sendQuestion" :limit="500" :enabled="$hasClassifier"
         placeholder="Pergunte sobre sua loja…" waiting-text="Consultando sua loja…"
         unavailable-text="O chat está indisponível. Use uma consulta rápida abaixo.">
         <x-slot:suggestions>
