@@ -74,7 +74,7 @@
         @endif
 
         @unless ($offerStrip)
-            <span class="product__ask">Ver e adicionar →</span>
+            <span class="product__ask">Adicionar</span>
         @endunless
     </div>
 </button>

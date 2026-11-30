@@ -38,7 +38,7 @@
                 <button type="button" class="icon-btn" id="topbar-cart" aria-label="Abrir carrinho">
                     Sacola <span class="cart-count" id="cart-count">0</span>
                 </button>
-                <button type="button" class="icon-btn" id="topbar-chat">Pedir</button>
+                <button type="button" class="btn btn--primary" id="topbar-chat">Pedir</button>
             </div>
         </div>
     </div>
@@ -48,11 +48,12 @@
             @foreach ($banners as $banner)
                 <a class="banner" href="{{ $banner->href() }}">
                     <img src="{{ $banner->imageUrl() }}" alt="{{ $banner->title ?: $company['name'] }}">
-                    <div class="banner__veil"></div>
-                    <div class="wrap banner__copy">
-                        @if ($banner->title)<h1>{{ $banner->title }}</h1>@endif
-                        @if ($banner->subtitle)<p>{{ $banner->subtitle }}</p>@endif
-                    </div>
+                    @if ($banner->title || $banner->subtitle)
+                        <div class="banner__caption">
+                            @if ($banner->title)<h1>{{ $banner->title }}</h1>@endif
+                            @if ($banner->subtitle)<p>{{ $banner->subtitle }}</p>@endif
+                        </div>
+                    @endif
                 </a>
             @endforeach
         </div>
@@ -102,18 +103,14 @@
             </div>
         </section>
 
-        @if ($theme['offers_first'])
+        @if ($theme['offers_first'] && $promotionalProducts->isNotEmpty())
             <section class="section" id="ofertas">
                 <div class="section__head"><h2 class="section__title">Ofertas</h2></div>
-                @if ($promotionalProducts->isEmpty())
-                    <p class="empty">Nenhuma promoção ativa no momento.</p>
-                @else
-                    <div class="strip">
-                        @foreach ($promotionalProducts as $product)
-                            @include('vitrine.partials.product-card', ['product' => $product, 'offerStrip' => true])
-                        @endforeach
-                    </div>
-                @endif
+                <div class="strip">
+                    @foreach ($promotionalProducts as $product)
+                        @include('vitrine.partials.product-card', ['product' => $product, 'offerStrip' => true])
+                    @endforeach
+                </div>
             </section>
         @endif
 
@@ -147,18 +144,16 @@
         </section>
 
         @unless ($theme['offers_first'])
-            <section class="section" id="ofertas">
-                <div class="section__head"><h2 class="section__title">Ofertas</h2></div>
-                @if ($promotionalProducts->isEmpty())
-                    <p class="empty">Nenhuma promoção ativa no momento.</p>
-                @else
+            @if ($promotionalProducts->isNotEmpty())
+                <section class="section" id="ofertas">
+                    <div class="section__head"><h2 class="section__title">Ofertas</h2></div>
                     <div class="strip">
                         @foreach ($promotionalProducts as $product)
                             @include('vitrine.partials.product-card', ['product' => $product, 'offerStrip' => true])
                         @endforeach
                     </div>
-                @endif
-            </section>
+                </section>
+            @endif
         @endunless
     </main>
 
@@ -184,7 +179,7 @@
             <button type="button" id="cart-close" class="icon-btn">Fechar</button>
         </header>
         <div class="cart-drawer__body" id="cart-items">Sacola vazia.</div>
-        <div style="padding:1rem;border-top:1px solid var(--borda)">
+        <div class="cart-foot">
             <p id="cart-subtotal"></p>
             <button type="button" class="btn btn--primary" id="cart-checkout" style="width:100%">Fechar pedido no chat</button>
         </div>
