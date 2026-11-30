@@ -157,19 +157,56 @@
         @endunless
     </main>
 
+    @php
+        $phoneDigits = preg_replace('/\D+/', '', (string) ($company['phone'] ?? ''));
+        $whatsappUrl = null;
+        if ($phoneDigits !== '') {
+            $whatsappUrl = 'https://wa.me/'.(str_starts_with($phoneDigits, '55') ? $phoneDigits : '55'.$phoneDigits);
+        }
+    @endphp
     <footer class="site-footer">
-        <div class="wrap">
-            <strong>{{ $company['name'] }}</strong>
-            @if ($company['phone'])<p>Telefone: {{ $company['phone'] }}</p>@endif
-            @if ($company['address'])<p>{{ $company['address'] }}</p>@endif
-            @if ($company['hours'])<p>{{ $company['hours'] }}</p>@endif
-            @if ($company['cnpj'])<p>CNPJ: {{ $company['cnpj'] }}</p>@endif
-            <p>
-                @if ($company['instagram'])<a href="{{ $company['instagram'] }}">Instagram</a>@endif
-                @if ($company['facebook']) · <a href="{{ $company['facebook'] }}">Facebook</a>@endif
-            </p>
-            @if ($company['legal_notice'])<p>{{ $company['legal_notice'] }}</p>@endif
-            <p>Powered by Vendix</p>
+        <div class="wrap site-footer__grid">
+            <div class="site-footer__brand">
+                <img src="{{ $logoUrl }}" alt="">
+                <strong>{{ $company['name'] }}</strong>
+                @if ($company['legal_notice'])
+                    <p class="site-footer__legal">{{ $company['legal_notice'] }}</p>
+                @endif
+            </div>
+            <ul class="site-footer__facts">
+                @if ($company['phone'])
+                    <li>
+                        <span class="site-footer__ico" aria-hidden="true">☎</span>
+                        @if ($whatsappUrl)
+                            <a href="{{ $whatsappUrl }}" target="_blank" rel="noopener">{{ $company['phone'] }}</a>
+                        @else
+                            <span>Telefone: {{ $company['phone'] }}</span>
+                        @endif
+                    </li>
+                @endif
+                @if ($company['address'])
+                    <li><span class="site-footer__ico" aria-hidden="true">⌂</span><span>{{ $company['address'] }}@if (!empty($company['city'])) · {{ $company['city'] }}@endif</span></li>
+                @endif
+                @if ($company['hours'])
+                    <li><span class="site-footer__ico" aria-hidden="true">◷</span><span>{{ $company['hours'] }}</span></li>
+                @endif
+                @if ($company['cnpj'])
+                    <li><span class="site-footer__ico" aria-hidden="true">▣</span><span>CNPJ: {{ $company['cnpj'] }}</span></li>
+                @endif
+            </ul>
+            <ul class="site-footer__tags">
+                @if ($company['instagram'])
+                    <li><a href="{{ $company['instagram'] }}" target="_blank" rel="noopener">Instagram</a></li>
+                @endif
+                @if ($company['facebook'])
+                    <li><a href="{{ $company['facebook'] }}" target="_blank" rel="noopener">Facebook</a></li>
+                @endif
+                <li><a href="#catalogo">Catálogo</a></li>
+                <li><a href="#top" id="footer-chat">Pedir no chat</a></li>
+            </ul>
+        </div>
+        <div class="wrap site-footer__bar">
+            <span>Powered by Vendix</span>
         </div>
     </footer>
 

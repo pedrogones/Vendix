@@ -89,9 +89,12 @@ document.addEventListener('DOMContentLoaded', function () {
     };
     function bindOpen(id) {
         const el = document.getElementById(id);
-        if (el) el.addEventListener('click', function () { toggleChat(true); });
+        if (el) el.addEventListener('click', function (event) {
+            if (el.tagName === 'A') event.preventDefault();
+            toggleChat(true);
+        });
     }
-    bindOpen('chatbot-toggle'); bindOpen('hero-chat'); bindOpen('topbar-chat'); bindOpen('path-chat');
+    bindOpen('chatbot-toggle'); bindOpen('hero-chat'); bindOpen('topbar-chat'); bindOpen('path-chat'); bindOpen('footer-chat');
     document.getElementById('chatbot-minimize').addEventListener('click', function () { toggleChat(false); });
 
     const appendMessage = function (role, text) {
