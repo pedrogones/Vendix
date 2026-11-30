@@ -62,6 +62,55 @@ Depois do pós-deploy, o perfil Admin da loja recebe a permissão de abrir **Loj
 
 Configure GEMINI_ASSISTANT_API_KEY para o chat ou reutilize GEMINI_API_KEY. O modelo padrão é Gemini 3.5 Flash-Lite, selecionável por GEMINI_ASSISTANT_MODEL. Para pilotar, configure VENDIX_ASSISTANT_STORES com os slugs separados por vírgula. Uma lista vazia habilita a página para todos os tenants ativos que tenham a permissão.
 
-Os recebimentos podem ser consultados para hoje, ontem, últimos 7 dias ou últimos 30 dias. Os resultados exibem o fuso de negócio usado no relatório. A classificação enviada ao Gemini contém somente vocabulário operacional e o recorte solicitado. Os dados da loja e os cálculos permanecem no Laravel. Os eventos store_assistant.request registram loja, resultado, tipo da consulta e duração, sem gravar a conversa.
+Os recebimentos podem ser consultados para hoje, ontem, últimos 7 dias ou últimos 30 dias. O Gemini classifica a intenção a partir do vocabulário operacional e do contexto do período. O Laravel interpreta o recorte a partir da pergunta, consulta os dados da loja e exibe os resultados no fuso de negócio usado no relatório. Os eventos store_assistant.request registram loja, resultado, tipo da consulta e duração, sem gravar a conversa.
 
-Valide primeiro uma conversa real em homologação com a credencial prevista para produção. Compare as respostas com as telas de usuários autorizados e teste a recusa com uma conta sem acesso a relatórios ou caixa. [Plano e aceite da Release 3](plans/2026-11-29-release-3-assistente-lojista.md)
+Para o piloto com operadores, use a credencial do ambiente de homologação. Compare as respostas com as telas de usuários autorizados e teste a recusa com uma conta sem acesso a relatórios ou caixa. [Plano e aceite da Release 3](plans/2026-11-29-release-3-assistente-lojista.md)
+
+## Homologação técnica com Gemini real
+
+Em 30/11/2026, o Laravel usou a chave compartilhada `GEMINI_API_KEY` já configurada e o modelo Gemini 3.5 Flash-Lite. Foram provisionadas duas lojas fictícias, cada uma com seu banco no MySQL 8.4.13 descartável. O teste integrado passou com 90 asserções. As seis chamadas reais retornaram HTTP 200 e levaram entre 824 ms e 1.380 ms na amostra.
+
+| Loja de teste | Vitrine publicada | Estoque baixo | Recebimentos de hoje |
+|---|---|---|---|
+| `piloto-roxo` | `#6D28D9`, Catálogo Violeta | 7 unidades do produto de teste | R$ 19,50 |
+| `piloto-azul` | `#0F5866`, Catálogo Oceano | 12 unidades do produto de teste | R$ 47,00 |
+
+- **Vitrine.** A proposta do chat mudou a cor e o título solicitados, preservando os demais campos. A prévia mostrou o tema da loja, o rascunho preservou a versão pública e a publicação atualizou somente a própria vitrine. A outra loja recebeu HTTP 404 ao tentar usar o link de prévia. A restauração de versões foi coberta pela suíte com respostas simuladas.
+- **Assistente.** O chat consultou estoque baixo e recebimentos de hoje no banco de cada loja. Nas duas lojas, o atalho de recebimentos recusou o perfil sem acesso a relatórios antes de consultar a tabela de pagamentos. A suíte de tenancy foi reexecutada com 193 asserções e respostas simuladas do Gemini.
+- **Ajustes validados.** O editor solicita ao Gemini o tema completo, incluindo os campos preservados. O Assistente recebe só a intenção do Gemini e determina o período de recebimentos no Laravel.
+
+## Preparar as duas lojas em homologação
+
+Configure DNS e TLS para a Central e os subdomínios das duas lojas. Use um banco MySQL central de homologação separado. No `.env` do servidor, ajuste os valores a seguir aos domínios e endereços de e-mail reais do piloto.
+
+```dotenv
+APP_ENV=staging
+APP_DEBUG=false
+APP_URL=https://central.hml.example.com
+VENDIX_TENANCY=true
+VENDIX_CENTRAL_HOST=central.hml.example.com
+VENDIX_STORE_DOMAIN=hml.example.com
+VENDIX_PILOT_ROXO_EMAIL=roxo@example.com
+VENDIX_PILOT_AZUL_EMAIL=azul@example.com
+VENDIX_ASSISTANT_STORES=piloto-roxo,piloto-azul
+DB_CONNECTION=mysql
+DB_DATABASE=vendix_hml_central
+SESSION_SECURE_COOKIE=true
+QUEUE_CONNECTION=database
+```
+
+Preencha `APP_KEY`, `DB_HOST`, `DB_PORT`, `DB_USERNAME` e `DB_PASSWORD` conforme o ambiente. Configure o SMTP e o remetente para entregar os convites. Para usar a mesma chave do Gemini nos dois recursos, preencha `GEMINI_API_KEY` e deixe `GEMINI_THEME_API_KEY` e `GEMINI_ASSISTANT_API_KEY` vazias. Os dois recursos usam Gemini 3.5 Flash-Lite por padrão.
+
+Depois de implantar o código e as dependências, aplique a configuração e rode o seeder a partir da raiz do projeto.
+
+```sh
+php artisan config:clear
+bash scripts/aplicar-entregas.sh --tenancy
+php artisan db:seed --class=PilotStoresSeeder
+```
+
+O seeder cria `piloto-roxo` e `piloto-azul`, cada uma com seu banco, um administrador, um produto com estoque baixo e um recebimento fictício por Pix. As vitrines começam com o tema padrão. Reexecutar com a mesma configuração preserva as senhas, as vendas e as personalizações feitas nas lojas. Se um dos slugs já pertencer a uma loja cadastrada por outro fluxo, o seeder pede que você confira a configuração antes de prosseguir.
+
+Crie o administrador da Central com `php artisan vendix:central-admin seu-email@example.com --name="Administrador da Central"` se ainda não houver uma conta. Com o worker da fila `database` rodando, entre em `/central/login`, abra **Lojas** e use **Reenviar convite** nas duas lojas. Cada responsável define sua senha pelo link recebido e acessa `/admin/login` no próprio subdomínio.
+
+Em cada painel, teste uma proposta em **Loja → Personalizar vitrine** e consulte estoque e recebimentos em **Loja → Assistente do lojista**. A data do recebimento fictício é a data em que o seeder foi executado. Confira a cota e a cobrança da credencial Gemini do ambiente antes de liberar o piloto aos operadores. [Entregas e pendências](STATUS-RELEASES.md#pendências-de-produção)

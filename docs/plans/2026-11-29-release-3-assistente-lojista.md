@@ -1,6 +1,6 @@
 # Release 3 — Assistente do lojista
 
-**Status:** implementada com validação em MySQL isolado. A conversa com o Gemini real e o piloto em homologação seguem pendentes.
+**Status.** Implementada. A homologação técnica em MySQL isolado passou com Gemini real para estoque baixo e recebimentos em duas lojas fictícias. O piloto com operadores segue pendente. [Resultado da homologação](../MOTOR-CENTRAL-VENDIX.md#homologação-técnica-com-gemini-real)
 
 ## O que a loja poderá fazer
 
@@ -20,7 +20,7 @@ O assistente tem acesso de leitura. Ações de venda, caixa, estoque e publicaç
 
 1. **Página Filament por loja.** Adicionar o chat ao painel da loja, mantendo o contexto do domínio nos carregamentos e nas chamadas Livewire. Criar uma permissão aditiva de acesso ao assistente para o perfil Admin, delegável pelos mecanismos de papéis existentes. Revalidar o tenant e a autorização a cada ação.
 2. **Ajuda sobre o Vendix.** Manter trechos curtos revisados a partir dos guias de caixa, vendas, pedidos e estoque. Recuperar os trechos relevantes conforme a pergunta e citar a tela ou a documentação correspondente. Se faltarem detalhes, a conversa pede esclarecimento.
-3. **Intenções e parâmetros limitados.** Reaproveitar a integração do Gemini feita na Release 2 para retornar uma intenção tipada, um período ou filtro permitido e, quando necessário, uma pergunta de esclarecimento. O Laravel valida a resposta. As consultas são selecionadas em uma lista fechada de operações já conhecidas.
+3. **Intenções e parâmetros limitados.** Reaproveitar a integração do Gemini feita na Release 2 para classificar a intenção. O Laravel valida a intenção, identifica os períodos permitidos no texto da pergunta e seleciona a consulta a partir de uma lista fechada. Quando o período é ambíguo ou está ausente, o próprio assistente pede esclarecimento.
 4. **Consultas no Laravel.** Cada operação verifica sua própria permissão antes de consultar o MySQL da loja. Usar o critério de estoque mínimo de Produtos e Alertas de estoque, os estados da fila de Pedidos do chat, o serviço de Caixa e a lógica de datas do relatório de vendas. A aplicação apresenta contagens e totais calculados no próprio servidor. Os resultados usam os mesmos filtros, unidades e definições das telas.
 5. **Dados, limites e operação.** Enviar ao provedor o texto necessário para interpretar a pergunta e, quando aplicável, trechos do guia de uso. Relações de clientes, credenciais, CPF, telefone, endereço e registros brutos permanecem na aplicação. Aplicar limites por loja e usuário, timeout e tratamento de indisponibilidade. Medir volume, latência e falhas por loja com eventos que dispensam o texto completo dos prompts.
 6. **Homologação.** Habilitar primeiro nas lojas piloto. Exercitar permissões, carga da consulta e respostas do provedor. Fazer uma checagem de uso com perguntas reais de operadores antes de habilitar para mais lojas.
