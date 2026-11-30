@@ -11,10 +11,13 @@
 <section class="min-h-screen flex items-center justify-center px-6 py-8">
     <div class="w-full max-w-md">
         <div class="flex items-center justify-center mb-6 text-2xl font-semibold text-gray-900 dark:text-white">
-            <img class="w-8 h-8 mr-2"
-                 src="https://flowbite.s3.amazonaws.com/blocks/marketing-ui/logo.svg"
-                 alt="logo">
-            Portal do Cliente
+            @php
+                $storeName = is_array(config('app.company')) && filled(config('app.company.name'))
+                    ? config('app.company.name')
+                    : config('app.name', 'Vendix');
+            @endphp
+            <img class="h-8 w-8 mr-2" src="{{ asset_('assets/brand/logo-c.png') }}" alt="">
+            {{ $storeName }}
         </div>
 
         <div class="bg-white rounded-lg shadow dark:border dark:bg-gray-800 dark:border-gray-700">

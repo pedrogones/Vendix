@@ -3,6 +3,7 @@
 namespace App\Tenancy;
 
 use App\Models\Store;
+use App\Services\Storefront\StoreSettingsService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Facade;
@@ -20,8 +21,15 @@ class StoreRuntime implements TenancyBootstrapper
         /** @var Store $tenant */
         $root = storage_path('app/tenants/'.$tenant->getTenantKey());
 
+        $company = $tenant->company();
+        try {
+            $company = array_replace($company, app(StoreSettingsService::class)->overlay());
+        } catch (\Throwable) {
+            // A tabela ainda pode não existir no primeiro migrate da loja.
+        }
+
         $settings = [
-            'app.company' => $tenant->company(),
+            'app.company' => $company,
             'cache.default' => 'database',
             'cache.stores.database.connection' => 'tenant',
             'cache.stores.database.lock_connection' => 'tenant',

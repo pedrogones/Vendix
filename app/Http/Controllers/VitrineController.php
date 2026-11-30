@@ -4,15 +4,21 @@ namespace App\Http\Controllers;
 
 use App\Models\Category;
 use App\Models\Product;
+use App\Services\Storefront\StoreSettingsService;
 use App\Services\Storefront\StorefrontThemeService;
 use App\Services\Storefront\ThemeSettings;
+use App\Services\StorefrontAgent\StorePublicProfile;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
 class VitrineController extends Controller
 {
-    public function __construct(private readonly StorefrontThemeService $themes) {}
+    public function __construct(
+        private readonly StorefrontThemeService $themes,
+        private readonly StoreSettingsService $settings,
+        private readonly StorePublicProfile $profile,
+    ) {}
 
     public function index(): View
     {
@@ -47,7 +53,7 @@ class VitrineController extends Controller
             ->where('is_active', true)
             ->onPromotion()
             ->orderByDesc('created_at')
-            ->limit(6)
+            ->limit(8)
             ->get();
 
         $categories = Category::query()
@@ -64,18 +70,20 @@ class VitrineController extends Controller
             ->orderBy('name')
             ->get(['id', 'name']);
 
-        $company = [
-            'name' => config('app.company.name') ?? config('app.name', 'Vendix'),
-            'cnpj' => config('app.company.cnpj') ?? 'CNPJ nao informado',
-            'phone' => config('app.company.phone') ?? 'Telefone nao informado',
-            'address' => config('app.company.address') ?? 'Endereco nao informado',
-        ];
+        $setting = tenancy()->initialized ? $this->settings->current() : null;
+        $company = $this->profile->toArray();
+        $heroColor = $setting?->hero_fallback ?: $theme['primary'];
 
         return [
+            'banners' => $this->settings->activeBanners(),
             'categories' => $categories,
             'company' => $company,
+            'faviconUrl' => $setting?->faviconUrl() ?: asset_('assets/favicon-32x32.png'),
+            'heroColor' => $heroColor,
+            'logoUrl' => $setting?->logoUrl() ?: asset_('assets/brand/logo-c.png'),
             'products' => $products,
             'promotionalProducts' => $promotionalProducts,
+            'setting' => $setting,
             'theme' => $theme,
             'preview' => $preview,
         ];

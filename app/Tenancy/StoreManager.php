@@ -11,6 +11,7 @@ use Database\Seeders\OperatorPermissionsSeeder;
 use Database\Seeders\SalesStockPermissionsSeeder;
 use Database\Seeders\StoreAssistantPermissionsSeeder;
 use Database\Seeders\StorefrontThemePermissionsSeeder;
+use Database\Seeders\StoreSettingsPermissionsSeeder;
 use Database\Seeders\StoreRolesSeeder;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
@@ -174,6 +175,7 @@ class StoreManager
                 ChatOrdersPermissionsSeeder::class, DeliveryPermissionsSeeder::class, OperatorPermissionsSeeder::class,
                 StorefrontThemePermissionsSeeder::class,
                 StoreAssistantPermissionsSeeder::class,
+                StoreSettingsPermissionsSeeder::class,
             ]
             : [StoreRolesSeeder::class];
 

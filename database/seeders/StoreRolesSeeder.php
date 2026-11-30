@@ -19,6 +19,7 @@ class StoreRolesSeeder extends Seeder
         $this->call(DeliveryPermissionsSeeder::class);
         $this->call(StorefrontThemePermissionsSeeder::class);
         $this->call(StoreAssistantPermissionsSeeder::class);
+        $this->call(StoreSettingsPermissionsSeeder::class);
 
         $permissions = [
 

@@ -29,7 +29,10 @@
         data-category-id="{{ (int) ($product->category_id ?? 0) }}"
         data-search="{{ $searchText }}"
     @endif
+    data-product-id="{{ $product->id }}"
     data-product-name="{{ $product->name }}"
+    data-product-price="{{ $hasPromotion ? number_format((float) $product->promotional_price, 2, ',', '.') : number_format((float) $product->price, 2, ',', '.') }}"
+    data-product-image="{{ $imageUrl }}"
     class="{{ $offerStrip ? 'offer-card' : 'product' }}"
 >
     <div class="{{ $offerStrip ? 'offer-card__img' : 'product__img' }}">
@@ -71,7 +74,7 @@
         @endif
 
         @unless ($offerStrip)
-            <span class="product__ask">Pedir no chat →</span>
+            <span class="product__ask">Ver e adicionar →</span>
         @endunless
     </div>
 </button>

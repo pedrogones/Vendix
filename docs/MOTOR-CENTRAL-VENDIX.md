@@ -62,6 +62,16 @@ Depois do pós-deploy, o perfil Admin da loja recebe a permissão de abrir **Loj
 
 Configure GEMINI_ASSISTANT_API_KEY para o chat ou reutilize GEMINI_API_KEY. O modelo padrão é Gemini 3.5 Flash-Lite, selecionável por GEMINI_ASSISTANT_MODEL. Para pilotar, configure VENDIX_ASSISTANT_STORES com os slugs separados por vírgula. Uma lista vazia habilita a página para todos os tenants ativos que tenham a permissão.
 
+## Configurações da loja e vitrine
+
+No painel da loja, **Loja → Configurações da loja** define nome fantasia, contato, horário, logo e banners. O header da vitrine usa o nome fantasia; o título grande do tema continua sendo campanha. Sem banner, o hero usa a cor do tema. A home da Central (`/`) descreve o produto, os planos (editáveis em `/central/planos`) e como ser cliente. O login do motor permanece em `/central/login`.
+
+## Agente da vitrine (carrinho)
+
+O chat público da loja usa o mesmo cliente Gemini estruturado, no contexto `storefront_shopper`. O Laravel classifica a fala, consulta só o catálogo, o carrinho e as zonas daquela loja e executa as ferramentas já existentes (`CartService`, checkout, cotação por bairro). Dúvidas de produto repetem nome, preço, promoção, estoque e descrição cadastrados; o modelo não inventa ficha técnica. Sem chave ou com JSON inválido, valem as regras antigas de intenção.
+
+Configure GEMINI_STOREFRONT_API_KEY ou reutilize GEMINI_API_KEY. O modelo padrão é Gemini 3.5 Flash-Lite (`GEMINI_STOREFRONT_MODEL`). Há teto de 20 mensagens por sessão e 60 por loja a cada minuto, além do throttle HTTP do chatbot. Os eventos `storefront_agent.request` registram loja, intenção, origem da classificação e duração, sem o texto completo do prompt. [Release 4a](plans/2026-11-30-agente-vitrine-carrinho.md)
+
 Os recebimentos podem ser consultados para hoje, ontem, últimos 7 dias ou últimos 30 dias. O Gemini classifica a intenção a partir do vocabulário operacional e do contexto do período. O Laravel interpreta o recorte a partir da pergunta, consulta os dados da loja e exibe os resultados no fuso de negócio usado no relatório. Os eventos store_assistant.request registram loja, resultado, tipo da consulta e duração.
 
 Para o piloto com operadores, use a credencial do ambiente de homologação. Compare as respostas com as telas de usuários autorizados e teste a recusa com uma conta sem acesso a relatórios ou caixa. [Plano e aceite da Release 3](plans/2026-11-29-release-3-assistente-lojista.md)
@@ -109,7 +119,7 @@ SESSION_SECURE_COOKIE=true
 QUEUE_CONNECTION=database
 ```
 
-Preencha `APP_KEY`, `DB_HOST`, `DB_PORT`, `DB_USERNAME` e `DB_PASSWORD` conforme o ambiente. Configure o SMTP e o remetente para entregar os convites. Para usar a mesma chave do Gemini nos dois recursos, preencha `GEMINI_API_KEY` e deixe `GEMINI_THEME_API_KEY` e `GEMINI_ASSISTANT_API_KEY` vazias. Os dois recursos usam Gemini 3.5 Flash-Lite por padrão.
+Preencha `APP_KEY`, `DB_HOST`, `DB_PORT`, `DB_USERNAME` e `DB_PASSWORD` conforme o ambiente. Configure o SMTP e o remetente para entregar os convites. Para usar a mesma chave do Gemini na vitrine, no Assistente e no chat da loja, preencha `GEMINI_API_KEY` e deixe `GEMINI_THEME_API_KEY`, `GEMINI_ASSISTANT_API_KEY` e `GEMINI_STOREFRONT_API_KEY` vazias. Os três contextos usam Gemini 3.5 Flash-Lite por padrão.
 
 Depois de implantar o código e as dependências, aplique a configuração e rode o seeder a partir da raiz do projeto.
 

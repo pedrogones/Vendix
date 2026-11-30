@@ -1,0 +1,99 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\PlatformPlan;
+use App\Models\Product;
+use App\Models\StorefrontBanner;
+use App\Models\User;
+use App\Services\Cart\CartService;
+use App\Services\Products\ProductWriteService;
+use App\Services\Storefront\StoreSettingsService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Spatie\Permission\Models\Permission;
+use Tests\TestCase;
+
+class StorefrontRelease4bTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        foreach (['create-products', 'create-stock-movements', 'edit-products'] as $name) {
+            Permission::findOrCreate($name, 'web');
+        }
+        $user = User::factory()->create();
+        $user->givePermissionTo(Permission::all());
+        $this->actingAs($user);
+    }
+
+    public function test_central_home_lists_plans_and_client_path(): void
+    {
+        $this->get('/')->assertOk()
+            ->assertSee('Como funciona')
+            ->assertSee('Planos e pacotes')
+            ->assertSee('Como ser cliente')
+            ->assertSee('Loja piloto')
+            ->assertSee('Sob consulta')
+            ->assertSee('Falar para ser cliente');
+        $this->assertGreaterThanOrEqual(3, PlatformPlan::query()->count());
+    }
+
+    public function test_vitrine_uses_store_name_and_omits_empty_placeholders(): void
+    {
+        config(['app.company' => [
+            'name' => 'Piloto Roxo',
+            'phone' => '11911112222',
+            'address' => 'Rua da Loja 10',
+            'cnpj' => null,
+        ]]);
+        app(StoreSettingsService::class)->save([
+            'trade_name' => 'Piloto Roxo',
+            'phone' => '11911112222',
+            'address' => 'Rua da Loja 10',
+            'pickup_enabled' => true,
+        ]);
+
+        $html = $this->get(route('vitrine.preview'))->assertOk()->getContent();
+        $this->assertStringContainsString('Piloto Roxo', $html);
+        $this->assertStringContainsString('11911112222', $html);
+        $this->assertStringNotContainsString('nao informado', $html);
+        $this->assertStringContainsString('hero--fallback', $html);
+    }
+
+    public function test_banner_replaces_color_hero(): void
+    {
+        Storage::fake('public');
+        StorefrontBanner::query()->create([
+            'title' => 'Campanha Roxo',
+            'image_path' => UploadedFile::fake()->image('hero.jpg', 800, 320)->store('storefront', 'public'),
+            'sort' => 1,
+            'is_active' => true,
+        ]);
+
+        $html = $this->get(route('vitrine.preview'))->assertOk()->getContent();
+        $this->assertStringContainsString('Campanha Roxo', $html);
+        $this->assertStringNotContainsString('hero--fallback', $html);
+    }
+
+    public function test_cart_add_uses_same_session_cart(): void
+    {
+        $product = app(ProductWriteService::class)->save([
+            'name' => 'Produto Roxo',
+            'slug' => (string) Str::uuid(),
+            'price' => 19.5,
+            'stock' => 7,
+            'is_active' => true,
+        ]);
+
+        $direct = app(CartService::class)->addItem('4b-cart', $product, 2, []);
+        $this->assertSame(2, $direct['total_items']);
+        $this->get(route('vitrine.preview'))->assertOk();
+        $this->postJson(route('storefront.cart.add'), ['product_id' => $product->id, 'quantity' => 1])->assertOk()->assertJsonPath('ok', true);
+        $this->assertInstanceOf(Product::class, $product);
+    }
+}

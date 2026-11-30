@@ -6,6 +6,7 @@ use App\Http\Controllers\OrderStatusController;
 use App\Http\Controllers\Portal\HomeController;
 use App\Http\Controllers\PublicStoreFileController;
 use App\Http\Controllers\StoreInvitationController;
+use App\Http\Controllers\StorefrontCartController;
 use App\Http\Controllers\VitrineController;
 use App\Http\Middleware\RequireStore;
 use Illuminate\Support\Facades\Route;
@@ -28,6 +29,10 @@ Route::middleware(RequireStore::class)->group(function (): void {
     Route::post('/chatbot/message', [ChatbotController::class, 'message'])
         ->middleware('throttle:chatbot')
         ->name('chatbot.message');
+    Route::get('/vitrine/carrinho', [StorefrontCartController::class, 'show'])->name('storefront.cart.show');
+    Route::post('/vitrine/carrinho/itens', [StorefrontCartController::class, 'add'])
+        ->middleware('throttle:chatbot')
+        ->name('storefront.cart.add');
 
     Route::get('/pedido/consultar', [OrderStatusController::class, 'show'])->name('order-status.show');
     Route::post('/pedido/consultar', [OrderStatusController::class, 'lookup'])

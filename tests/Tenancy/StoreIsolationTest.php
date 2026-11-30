@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Services\AssistantHistory;
 use App\Services\Cart\CartService;
 use App\Services\Cash\CashSessionService;
+use App\Services\Chatbot\ChatbotService;
 use App\Services\Chatbot\ConversationStateService;
 use App\Services\Delivery\DeliveryQuoteService;
 use App\Services\Products\ProductWriteService;
@@ -27,7 +28,9 @@ use App\Services\Sales\RecordSalePaymentService;
 use App\Services\Sales\SaleItemService;
 use App\Services\Stocks\ConfirmSaleService;
 use App\Services\StoreAssistant\StoreAssistant;
+use App\Models\StorefrontBanner;
 use App\Services\Storefront\StorefrontThemeService;
+use App\Services\Storefront\StoreSettingsService;
 use App\Tenancy\CpanelDatabaseProvisioner;
 use App\Tenancy\StoreManager;
 use Carbon\CarbonImmutable;
@@ -186,6 +189,8 @@ class StoreIsolationTest extends TestCase
 
         $this->verifyStorefrontThemes($manager, $first, $second);
         $this->verifyStoreAssistant($manager, $first, $second);
+        $this->verifyStorefrontAgent($manager, $first, $second);
+        $this->verifyStorefrontSettings($manager, $first, $second);
 
         $second->update(['status' => Store::SUSPENDED]);
         $this->get($second->publicUrl())->assertNotFound();
@@ -576,6 +581,83 @@ class StoreIsolationTest extends TestCase
     private function assistantInput($request): array
     {
         return json_decode($request['contents'][0]['parts'][0]['text'], true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    private function verifyStorefrontAgent(StoreManager $manager, Store $first, Store $second): void
+    {
+        config(['services.storefront_agent.api_key' => 'storefront-test-key']);
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+        Http::fake(['https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent' => function ($request) {
+            $input = $this->assistantInput($request);
+            $message = (string) ($input['message'] ?? '');
+            $intent = match (true) {
+                str_contains($message, 'telefone') => 'store_info',
+                str_contains($message, 'rende') => 'product_question',
+                default => 'product_lookup',
+            };
+            $name = $input['catalog_matches'][0]['name'] ?? null;
+
+            return Http::response(['candidates' => [['content' => ['parts' => [['text' => json_encode([
+                'intent' => $intent,
+                'product_name' => $name,
+            ], JSON_THROW_ON_ERROR)]]]]]]);
+        }]);
+
+        $firstPrice = $manager->inStore($first, fn () => app(ChatbotService::class)->handle('iso-a', 'quanto custa o produto local'));
+        $secondPrice = $manager->inStore($second, fn () => app(ChatbotService::class)->handle('iso-b', 'quanto custa o produto local'));
+        $this->assertSame('storefront_agent', $firstPrice['meta']['classifier_source']);
+        $this->assertStringContainsString('Produto Local A', $firstPrice['message']);
+        $this->assertStringContainsString('Produto Local B', $secondPrice['message']);
+        $this->assertStringNotContainsString('Produto Local B', $firstPrice['message']);
+
+        $question = $manager->inStore($first, fn () => app(ChatbotService::class)->handle('iso-q', 'o Produto Local A rende pra quantas pessoas'));
+        $this->assertSame('product_question', $question['intent']);
+        $this->assertStringContainsString('nao consta', $question['message']);
+
+        $info = $manager->inStore($second, fn () => app(ChatbotService::class)->handle('iso-i', 'qual o telefone da loja'));
+        $this->assertSame('store_info', $info['intent']);
+        $this->assertStringContainsString('Loja Dois', $info['message']);
+    }
+
+    private function verifyStorefrontSettings(StoreManager $manager, Store $first, Store $second): void
+    {
+        $manager->inStore($first, function (): void {
+            app(StoreSettingsService::class)->save([
+                'trade_name' => 'Vitrine Alfa',
+                'phone' => '11911110000',
+                'address' => 'Rua Alfa 1',
+                'pickup_enabled' => true,
+            ]);
+            \Illuminate\Support\Facades\Storage::disk('public')->put('storefront/banner-alfa.jpg', 'img');
+            StorefrontBanner::query()->create([
+                'title' => 'Campanha Alfa',
+                'image_path' => 'storefront/banner-alfa.jpg',
+                'sort' => 1,
+                'is_active' => true,
+            ]);
+        });
+        $manager->inStore($second, function (): void {
+            app(StoreSettingsService::class)->save([
+                'trade_name' => 'Vitrine Beta',
+                'phone' => '11922220000',
+                'address' => 'Rua Beta 2',
+                'pickup_enabled' => true,
+            ]);
+        });
+
+        $this->get($first->publicUrl())->assertOk()
+            ->assertSee('Vitrine Alfa')
+            ->assertSee('Campanha Alfa')
+            ->assertSee('/media/storefront/banner-alfa.jpg', false)
+            ->assertDontSee('Vitrine Beta')
+            ->assertDontSee('nao informado');
+        $this->get($second->publicUrl())->assertOk()
+            ->assertSee('Vitrine Beta')
+            ->assertSee('11922220000')
+            ->assertDontSee('Campanha Alfa')
+            ->assertDontSee('banner-alfa.jpg')
+            ->assertSee('hero--fallback', false);
     }
 
     private function insertAssistantPayment(int $amount, string $type = 'payment', ?string $notes = null, ?string $recordedAt = null): void
