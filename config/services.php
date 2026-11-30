@@ -68,4 +68,11 @@ return [
         'stores' => array_values(array_filter(array_map('trim', explode(',', (string) env('VENDIX_ASSISTANT_STORES', ''))))),
     ],
 
+    'storefront_agent' => [
+        'api_key' => env('GEMINI_STOREFRONT_API_KEY'),
+        'model' => env('GEMINI_STOREFRONT_MODEL', 'gemini-3.5-flash-lite'),
+        'per_session_per_minute' => (int) env('VENDIX_STOREFRONT_AGENT_SESSION_PER_MINUTE', 20),
+        'per_store_per_minute' => (int) env('VENDIX_STOREFRONT_AGENT_STORE_PER_MINUTE', 60),
+    ],
+
 ];

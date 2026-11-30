@@ -2,7 +2,8 @@
 
 namespace App\Services\StoreAssistant;
 
-use App\Services\Ai\GeminiStructuredClient;
+use App\Services\Ai\AgentContext;
+use App\Services\Ai\GeminiAgent;
 use UnexpectedValueException;
 
 class StoreQuestionClassifier
@@ -17,11 +18,11 @@ class StoreQuestionClassifier
         .'data dia dias hoje ontem periodo recorte semana sete trinta ultimas ultimos 7 30 '
         .'alterar central consultar editar loja lojas mudar outra outro painel pdv vendix';
 
-    public function __construct(private GeminiStructuredClient $gemini) {}
+    public function __construct(private GeminiAgent $gemini) {}
 
     public function configured(): bool
     {
-        return $this->apiKey() !== '';
+        return $this->gemini->configured(AgentContext::StoreOperator);
     }
 
     public function classify(string $question, ?ReceiptPeriod $explicitPeriod, bool $awaitingPeriod): AssistantIntent
@@ -42,8 +43,7 @@ TEXT;
         }
 
         $answer = $this->gemini->generate(
-            $this->apiKey(),
-            (string) config('services.store_assistant.model'),
+            AgentContext::StoreOperator,
             $instruction,
             ['question' => implode(' ', $words), 'explicit_period' => $explicitPeriod?->value, 'awaiting_receipts_period' => $awaitingPeriod],
             [
@@ -54,7 +54,7 @@ TEXT;
                 'required' => ['intent'],
                 'additionalProperties' => false,
             ],
-            maxTokens: 480,
+            480,
         );
 
         $intent = is_string($answer['intent'] ?? null) ? AssistantIntent::tryFrom($answer['intent']) : null;
@@ -63,10 +63,5 @@ TEXT;
         }
 
         return $intent;
-    }
-
-    private function apiKey(): string
-    {
-        return trim((string) (config('services.store_assistant.api_key') ?: config('services.gemini.api_key')));
     }
 }

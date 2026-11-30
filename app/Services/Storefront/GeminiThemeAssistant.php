@@ -2,7 +2,8 @@
 
 namespace App\Services\Storefront;
 
-use App\Services\Ai\GeminiStructuredClient;
+use App\Services\Ai\AgentContext;
+use App\Services\Ai\GeminiAgent;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -11,22 +12,17 @@ use UnexpectedValueException;
 
 class GeminiThemeAssistant
 {
-    public function __construct(private GeminiStructuredClient $gemini) {}
+    public function __construct(private GeminiAgent $gemini) {}
 
     public function configured(): bool
     {
-        return $this->apiKey() !== '';
+        return $this->gemini->configured(AgentContext::StorefrontTheme);
     }
 
     public function suggest(string $prompt, array $current, array $history): array
     {
         if (! $this->configured()) {
             throw ValidationException::withMessages(['prompt' => 'O assistente ainda precisa de uma chave Gemini. Você pode editar a vitrine manualmente.']);
-        }
-
-        $model = config('services.storefront_theme.model');
-        if (! is_string($model) || ! preg_match('/\Agemini-[a-z0-9.-]+\z/', $model)) {
-            throw ValidationException::withMessages(['prompt' => 'O modelo do assistente precisa ser configurado pela plataforma.']);
         }
 
         $instruction = <<<'TEXT'
@@ -45,7 +41,7 @@ TEXT;
         $input = ['current' => ThemeSettings::validated($current), 'history' => array_slice($history, -6), 'request' => $prompt];
 
         try {
-            $decoded = $this->gemini->generate($this->apiKey(), $model, $instruction, $input, $this->schema(), maxTokens: 1200);
+            $decoded = $this->gemini->generate(AgentContext::StorefrontTheme, $instruction, $input, $this->schema(), 1200);
             $answer = Validator::make($decoded, [
                 'message' => 'required|string|max:400',
                 'changes' => 'present|array:'.implode(',', array_keys(ThemeSettings::DEFAULTS)),
@@ -69,11 +65,6 @@ TEXT;
         } catch (RuntimeException) {
             throw ValidationException::withMessages(['prompt' => 'O assistente está indisponível no momento. Tente novamente ou edite a vitrine manualmente.']);
         }
-    }
-
-    private function apiKey(): string
-    {
-        return trim((string) (config('services.storefront_theme.api_key') ?: config('services.gemini.api_key')));
     }
 
     private function schema(): array

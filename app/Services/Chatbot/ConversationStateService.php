@@ -52,6 +52,7 @@ class ConversationStateService
             'pending_candidates' => [],
             'pending_quantity' => null,
             'pending_action' => null,
+            'pending_question' => null,
             'status_lookup_order' => null,
         ]);
     }
@@ -68,6 +69,7 @@ class ConversationStateService
             'pending_candidates' => [],
             'pending_quantity' => null,
             'pending_action' => null,
+            'pending_question' => null,
             'buyer_name' => null,
             'buyer_phone' => null,
             'fulfillment_type' => null,
@@ -96,6 +98,7 @@ class ConversationStateService
             'pending_candidates' => [],
             'pending_quantity' => null,
             'pending_action' => null,
+            'pending_question' => null,
             'last_intent' => null,
             'buyer_name' => null,
             'buyer_phone' => null,

@@ -114,6 +114,14 @@ class ChatbotScopeGuard
             'endereco',
             'contato',
             'atendimento',
+            'carrinho',
+            'bairro',
+            'horario',
+            'retirar',
+            'retirada',
+            'rende',
+            'fechar',
+            'quanto',
         ];
     }
 }

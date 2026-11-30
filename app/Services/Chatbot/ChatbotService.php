@@ -12,7 +12,13 @@ use App\Services\Delivery\DeliveryQuoteService;
 use App\Services\Products\ProductPricingService;
 use App\Services\Sales\ChatbotCheckoutService;
 use App\Services\Sales\ChatOrderLookupService;
+use App\Services\StorefrontAgent\ProductAnswerBuilder;
+use App\Services\StorefrontAgent\StorePublicProfile;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 
 class ChatbotService
@@ -26,6 +32,8 @@ class ChatbotService
         private readonly ChatbotCheckoutService $checkoutService,
         private readonly DeliveryQuoteService $deliveryQuotes,
         private readonly ProductPricingService $pricing,
+        private readonly ProductAnswerBuilder $productAnswers,
+        private readonly StorePublicProfile $store,
     ) {}
 
     /**
@@ -33,7 +41,18 @@ class ChatbotService
      */
     public function handle(string $sessionId, string $message): array
     {
-        return $this->cartService->synchronized($sessionId, fn (): array => $this->handleUnlocked($sessionId, $message));
+        $started = hrtime(true);
+        if (! $this->reserve($sessionId)) {
+            return $this->logged($started, $sessionId, $this->buildResponse(
+                'limited',
+                'Muitas mensagens neste minuto. Aguarde um pouco e tente de novo.',
+                $sessionId,
+            ));
+        }
+
+        $response = $this->cartService->synchronized($sessionId, fn (): array => $this->handleUnlocked($sessionId, $message));
+
+        return $this->logged($started, $sessionId, $response);
     }
 
     private function handleUnlocked(string $sessionId, string $message): array
@@ -115,14 +134,18 @@ class ChatbotService
 
         $classification = $this->intentClassifier->classify($message, $state, $sessionId);
 
+        $knownIntent = $classification['intent'] !== 'fallback' && $classification['intent'] !== 'unsupported';
         $scope = $this->scopeGuard->evaluate(
             $message,
-            $classification['intent'] !== 'fallback' || ! empty($classification['entities']['product_name'])
+            $knownIntent
+                || ! empty($classification['entities']['product_name'])
+                || $classification['source'] === 'storefront_agent'
         );
 
         if (! $scope['allowed']) {
             return $this->buildResponse('out_of_scope', $this->scopeGuard->refusalMessage(), $sessionId, [
                 'scope_reason' => $scope['reason'],
+                'classifier_source' => $classification['source'],
             ]);
         }
 
@@ -130,8 +153,9 @@ class ChatbotService
             'last_intent' => $classification['intent'],
         ]);
 
-        return match ($classification['intent']) {
+        $response = match ($classification['intent']) {
             'product_lookup' => $this->handleProductLookup($sessionId, $message, $classification['entities']),
+            'product_question' => $this->handleProductQuestion($sessionId, $message, $classification['entities']),
             'promotions_lookup' => $this->handlePromotionsLookup($sessionId),
             'order_start' => $this->handleOrderStart($sessionId, $message, $classification['entities']),
             'order_remove_item' => $this->handleOrderRemoveItem($sessionId, $message, $classification['entities']),
@@ -140,14 +164,43 @@ class ChatbotService
             'order_status' => $this->handleOrderStatusStart($sessionId),
             'human_help' => $this->handleHumanHelp($sessionId),
             'delivery_info' => $this->handleDeliveryInfo($sessionId),
+            'quote_delivery' => $this->handleQuoteDelivery($sessionId, $classification['entities']),
             'payment_info' => $this->handlePaymentInfo($sessionId),
+            'store_info' => $this->handleStoreInfo($sessionId),
+            'unsupported' => $this->buildResponse(
+                'unsupported',
+                'Consigo ajudar com o catalogo, o carrinho, a entrega desta loja e o andamento do pedido. Para alterar precos ou dados de outra loja, fale com o atendimento.',
+                $sessionId
+            ),
             default => $this->buildResponse(
                 'fallback',
-                'Posso te ajudar com: consulta de produto, promocoes, montar pedido, status do pedido, atendimento humano, entrega e pagamento.',
-                $sessionId,
-                ['classifier_source' => $classification['source']]
+                'Posso te ajudar com: consulta de produto, duvidas do catalogo, promocoes, montar pedido, status, entrega e pagamento.',
+                $sessionId
             ),
         };
+        $response['meta']['classifier_source'] = $classification['source'];
+
+        return $response;
+    }
+
+    /**
+     * @param  array<string, mixed>  $entities
+     * @return Collection<int, Product>
+     */
+    private function resolveProducts(string $message, array $entities): Collection
+    {
+        $ids = array_values(array_filter(array_map('intval', $entities['product_ids'] ?? [])));
+        if ($ids !== []) {
+            $found = Product::query()->whereKey($ids)->get()->sortBy(fn (Product $product) => array_search((int) $product->id, $ids, true));
+
+            if ($found->isNotEmpty()) {
+                return $found->values();
+            }
+        }
+
+        $query = (string) ($entities['product_name'] ?? $message);
+
+        return $this->productRules->searchCandidates($query, 5);
     }
 
     /**
@@ -156,8 +209,7 @@ class ChatbotService
      */
     private function handleProductLookup(string $sessionId, string $message, array $entities): array
     {
-        $query = (string) ($entities['product_name'] ?? $message);
-        $candidates = $this->productRules->searchCandidates($query, 5);
+        $candidates = $this->resolveProducts($message, $entities);
 
         if ($candidates->isEmpty()) {
             return $this->buildResponse(
@@ -177,6 +229,40 @@ class ChatbotService
         return $this->buildResponse(
             'product_lookup',
             $this->productRules->buildProductSummary($product),
+            $sessionId,
+            ['product_id' => (int) $product->id]
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $entities
+     * @return array{intent: string, message: string, meta: array<string, mixed>}
+     */
+    private function handleProductQuestion(string $sessionId, string $message, array $entities): array
+    {
+        $candidates = $this->resolveProducts($message, $entities);
+        $question = (string) ($entities['question'] ?? $message);
+
+        if ($candidates->isEmpty()) {
+            return $this->buildResponse(
+                'product_question',
+                'Nao encontrei esse produto no catalogo desta loja. Diga o nome como aparece na vitrine.',
+                $sessionId
+            );
+        }
+
+        if ($candidates->count() > 1) {
+            $this->stateService->update($sessionId, ['pending_question' => $question]);
+
+            return $this->offerProductChoices($sessionId, $candidates, 'question', null);
+        }
+
+        /** @var Product $product */
+        $product = $candidates->first();
+
+        return $this->buildResponse(
+            'product_question',
+            $this->productAnswers->answer($product, $question),
             $sessionId,
             ['product_id' => (int) $product->id]
         );
@@ -222,10 +308,9 @@ class ChatbotService
      */
     private function handleOrderStart(string $sessionId, string $message, array $entities): array
     {
-        $query = (string) ($entities['product_name'] ?? $message);
         $quantity = $this->normalizeQuantity($entities['quantity'] ?? null)
             ?? $this->extractQuantity($message);
-        $candidates = $this->productRules->searchCandidates($query, 5);
+        $candidates = $this->resolveProducts($message, $entities);
 
         if ($candidates->isEmpty()) {
             return $this->buildResponse(
@@ -327,7 +412,18 @@ class ChatbotService
             return $this->beginOrderForProduct($sessionId, $product, $quantity);
         }
 
+        $question = (string) ($state['pending_question'] ?? $message);
         $this->stateService->clearPending($sessionId);
+        $this->stateService->update($sessionId, ['pending_question' => null]);
+
+        if ($action === 'question') {
+            return $this->buildResponse(
+                'product_question',
+                $this->productAnswers->answer($product, $question),
+                $sessionId,
+                ['product_id' => (int) $product->id]
+            );
+        }
 
         return $this->buildResponse(
             'product_lookup',
@@ -875,13 +971,11 @@ class ChatbotService
             }
         }
 
-        $phone = config('app.company.phone') ?? 'telefone nao informado';
-
         return $this->buildResponse(
             'human_help',
             sprintf(
                 'Combinei: a loja foi avisada para te atender com o contexto do seu pedido. Se preferir, ligue para %s. Voce pode continuar o pedido aqui quando quiser.',
-                $phone
+                $this->store->phoneLabel()
             ),
             $sessionId,
             ['needs_human_help' => true]
@@ -929,16 +1023,62 @@ class ChatbotService
      */
     private function handleDeliveryInfo(string $sessionId): array
     {
-        $phone = config('app.company.phone') ?? 'telefone nao informado';
-        $address = config('app.company.address') ?? 'endereco nao informado';
-
         return $this->buildResponse(
             'delivery_info',
             sprintf(
-                'Para consultar o frete, finalize o carrinho e informe seu endereço e bairro. Atendimento da loja: %s. Retirada: %s.',
-                $phone,
-                $address
+                'Para consultar o frete, me diga o bairro. Atendimento da loja: %s. Retirada: %s.',
+                $this->store->phoneLabel(),
+                $this->store->addressLabel()
             ),
+            $sessionId
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $entities
+     * @return array{intent: string, message: string, meta: array<string, mixed>}
+     */
+    private function handleQuoteDelivery(string $sessionId, array $entities): array
+    {
+        $neighborhood = trim((string) ($entities['neighborhood'] ?? ''));
+        if ($neighborhood === '') {
+            return $this->handleDeliveryInfo($sessionId);
+        }
+
+        try {
+            $quote = $this->deliveryQuotes->quote($neighborhood);
+        } catch (DeliveryQuoteUnavailableException $exception) {
+            return $this->buildResponse(
+                'quote_delivery',
+                $exception->getMessage().' '.$this->handleDeliveryInfo($sessionId)['message'],
+                $sessionId,
+                ['neighborhood' => $neighborhood]
+            );
+        }
+
+        $fee = $this->productRules->formatCurrency($quote['fee_cents'] / 100);
+
+        return $this->buildResponse(
+            'quote_delivery',
+            sprintf(
+                'Entrega em %s: %s (cerca de %s km). Posso incluir no pedido quando voce fechar o carrinho.',
+                $quote['neighborhood'],
+                $fee,
+                $quote['distance_km']
+            ),
+            $sessionId,
+            ['neighborhood' => $quote['neighborhood'], 'fee_cents' => $quote['fee_cents']]
+        );
+    }
+
+    /**
+     * @return array{intent: string, message: string, meta: array<string, mixed>}
+     */
+    private function handleStoreInfo(string $sessionId): array
+    {
+        return $this->buildResponse(
+            'store_info',
+            $this->store->summary().' Horario de funcionamento ainda segue o atendimento da loja pelo telefone.',
             $sessionId
         );
     }
@@ -948,13 +1088,11 @@ class ChatbotService
      */
     private function handlePaymentInfo(string $sessionId): array
     {
-        $phone = config('app.company.phone') ?? 'telefone nao informado';
-
         return $this->buildResponse(
             'payment_info',
             sprintf(
                 'As formas de pagamento (pix, cartao e parcelamento) sao confirmadas no atendimento da loja: %s.',
-                $phone
+                $this->store->phoneLabel()
             ),
             $sessionId
         );
@@ -1061,5 +1199,45 @@ class ChatbotService
                 'cart_subtotal' => $cart['subtotal'],
             ], $extraMeta),
         ];
+    }
+
+    private function reserve(string $sessionId): bool
+    {
+        $storeKey = 'storefront-agent:'.(tenant('id') ?: 'single');
+        $sessionKey = $storeKey.':'.hash('sha256', $sessionId);
+        $sessionLimit = (int) config('services.storefront_agent.per_session_per_minute', 20);
+        $storeLimit = (int) config('services.storefront_agent.per_store_per_minute', 60);
+
+        try {
+            return Cache::lock($storeKey.':quota', 5)->block(2, function () use ($storeKey, $sessionKey, $sessionLimit, $storeLimit): bool {
+                if (RateLimiter::tooManyAttempts($sessionKey, $sessionLimit) || RateLimiter::tooManyAttempts($storeKey, $storeLimit)) {
+                    return false;
+                }
+
+                RateLimiter::hit($sessionKey, 60);
+                RateLimiter::hit($storeKey, 60);
+
+                return true;
+            });
+        } catch (LockTimeoutException) {
+            return false;
+        }
+    }
+
+    /**
+     * @param  array{intent: string, message: string, meta: array<string, mixed>}  $response
+     * @return array{intent: string, message: string, meta: array<string, mixed>}
+     */
+    private function logged(int $started, string $sessionId, array $response): array
+    {
+        Log::info('storefront_agent.request', [
+            'store_id' => tenant('id'),
+            'intent' => $response['intent'],
+            'source' => $response['meta']['classifier_source'] ?? null,
+            'duration_ms' => (int) ((hrtime(true) - $started) / 1_000_000),
+            'session' => substr(hash('sha256', $sessionId), 0, 12),
+        ]);
+
+        return $response;
     }
 }
