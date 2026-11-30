@@ -27,6 +27,12 @@ return [
         'central_connection' => env('DB_CONNECTION', 'sqlite'),
         'template_tenant_connection' => null,
         'prefix' => (string) env('VENDIX_DB_PREFIX').'vendix_',
+        'provisioner' => env('VENDIX_DB_PROVISIONER', 'mysql'),
+        'cpanel' => [
+            'url' => env('VENDIX_CPANEL_URL'),
+            'user' => env('VENDIX_CPANEL_USER'),
+            'token' => env('VENDIX_CPANEL_API_TOKEN'),
+        ],
         'suffix' => '',
         'managers' => ['mysql' => MySQLDatabaseManager::class],
     ],

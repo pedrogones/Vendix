@@ -99,6 +99,7 @@ VENDIX_TENANCY=true
 VENDIX_CENTRAL_HOST=central.hml.example.com
 VENDIX_STORE_DOMAIN=hml.example.com
 VENDIX_DB_PREFIX=null
+VENDIX_DB_PROVISIONER=mysql
 VENDIX_ASSISTANT_STORES=piloto-roxo,piloto-azul
 DB_CONNECTION=mysql
 DB_DATABASE=vendix_hml_central
@@ -107,8 +108,6 @@ QUEUE_CONNECTION=database
 ```
 
 Preencha `APP_KEY`, `DB_HOST`, `DB_PORT`, `DB_USERNAME` e `DB_PASSWORD` conforme o ambiente. Configure o SMTP e o remetente para entregar os convites. Para usar a mesma chave do Gemini nos dois recursos, preencha `GEMINI_API_KEY` e deixe `GEMINI_THEME_API_KEY` e `GEMINI_ASSISTANT_API_KEY` vazias. Os dois recursos usam Gemini 3.5 Flash-Lite por padrão.
-
-Quando o cPanel impõe um prefixo, ajuste `VENDIX_DB_PREFIX` e confirme com a hospedagem se o usuário MySQL pode executar `CREATE DATABASE` para os nomes resultantes. O nome do banco é salvo no cadastro de cada loja. Se um piloto já ficou com falha ao tentar criar um banco com o prefixo anterior, confira o nome salvo na Central antes de retomar o seeder.
 
 Depois de implantar o código e as dependências, aplique a configuração e rode o seeder a partir da raiz do projeto.
 
@@ -123,3 +122,26 @@ O seeder pede no terminal o e-mail do responsável por cada piloto que ainda pre
 Crie o administrador da Central com `php artisan vendix:central-admin seu-email@example.com --name="Administrador da Central"` se ainda não houver uma conta. Com o worker da fila `database` rodando, entre em `/central/login`, abra **Lojas** e use **Reenviar convite** nas duas lojas. Cada responsável define sua senha pelo link recebido e acessa `/admin/login` no próprio subdomínio.
 
 Em cada painel, peça uma paleta rosa em **Loja → Personalizar vitrine** e confira a proposta nas prévias desktop e celular. Em **Loja → Assistente do lojista**, envie “Quais produtos estão com estoque baixo?” e confira a resposta com os dados da própria loja. Teste também o atalho de recebimentos. A data do recebimento fictício é a data em que o seeder foi executado. Confira a cota e a cobrança da credencial Gemini do ambiente antes de liberar o piloto aos operadores. [Entregas e pendências](STATUS-RELEASES.md#pendências-de-produção)
+
+### Provisionamento pelo cPanel
+
+Quando a hospedagem gerencia a criação de bancos pelo cPanel, defina `VENDIX_DB_PROVISIONER=cpanel` e o prefixo da conta em `VENDIX_DB_PREFIX`. Use `ndevtec1_` se o painel da hospedagem mostrar esse prefixo. Em **Segurança → Gerenciar tokens de API**, crie um token para o Vendix e configure os campos abaixo no servidor. Use a URL HTTPS do próprio painel, normalmente na porta `2083`. [Tokens de API do cPanel](https://docs.cpanel.net/knowledge-base/security/how-to-use-cpanel-api-tokens/)
+
+```dotenv
+VENDIX_DB_PROVISIONER=cpanel
+VENDIX_DB_PREFIX=ndevtec1_
+VENDIX_CPANEL_URL=https://painel.hml.example.com:2083
+VENDIX_CPANEL_USER=ndevtec1
+VENDIX_CPANEL_API_TOKEN=
+```
+
+O Vendix cria cada banco pela UAPI HTTPS e atribui ao usuário `DB_USERNAME` acesso ao banco antes de rodar as migrations. Na reexecução, reaproveita o banco que a UAPI já criou e tenta novamente conceder acesso se o primeiro provisionamento tiver falhado. O nome do banco é salvo no cadastro da loja. Se um piloto já tiver falhado com outro prefixo, confira o nome salvo na Central antes de retomar o seeder. [Criação de bancos na UAPI](https://api.docs.cpanel.net/specifications/cpanel.openapi/database-management/mysql-create_database)
+
+Depois de configurar o token no servidor, teste o acesso com uma consulta que exibe apenas a quantidade de bancos da conta.
+
+```sh
+php artisan config:clear
+php artisan tinker --execute='dump(count(app(\App\Tenancy\CpanelDatabaseProvisioner::class)->databaseNames()));'
+```
+
+Com a consulta funcionando, retome `php artisan db:seed --class=PilotStoresSeeder --force` ou use **Tentar novamente** na Central para um cadastro com falha. Reinicie o worker se ele já estiver rodando para carregar a configuração atualizada.

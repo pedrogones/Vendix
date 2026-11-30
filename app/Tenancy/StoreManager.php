@@ -82,15 +82,7 @@ class StoreManager
             }
 
             try {
-                $manager = $store->database()->manager();
-                $exists = $manager->databaseExists($store->tenancy_db_name);
-                if ($store->adopted && ! $exists) {
-                    throw new RuntimeException('O banco da instalação existente não foi encontrado.');
-                }
-
-                if (! $exists && ! $manager->createDatabase($store)) {
-                    throw new RuntimeException('Não foi possível criar o banco da loja.');
-                }
+                $this->prepareDatabase($store);
 
                 $this->inStore($store, function () use ($store, $legacyFiles): void {
                     if ($store->adopted) {
@@ -122,6 +114,32 @@ class StoreManager
                 throw $exception;
             }
         });
+    }
+
+    private function prepareDatabase(Store $store): void
+    {
+        if (! $store->adopted && config('tenancy.database.provisioner') === 'cpanel') {
+            $databaseConfig = $store->database()->connection();
+            app(CpanelDatabaseProvisioner::class)->provision(
+                $store->tenancy_db_name,
+                (string) ($databaseConfig['username'] ?? ''),
+            );
+
+            return;
+        }
+
+        $manager = $store->database()->manager();
+        if ($manager->databaseExists($store->tenancy_db_name)) {
+            return;
+        }
+
+        if ($store->adopted) {
+            throw new RuntimeException('O banco da instalação existente não foi encontrado.');
+        }
+
+        if (! $manager->createDatabase($store)) {
+            throw new RuntimeException('Não foi possível criar o banco da loja.');
+        }
     }
 
     public function upgrade(Store $store): void

@@ -33,6 +33,7 @@ use Database\Seeders\StoreRolesSeeder;
 use Filament\Facades\Filament;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -44,6 +45,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
+use RuntimeException;
 use Tests\TestCase;
 
 class StoreIsolationTest extends TestCase
@@ -193,6 +195,76 @@ class StoreIsolationTest extends TestCase
         $this->assertFalse(tenancy()->initialized);
 
         $this->verifyPilotSeeder($manager);
+        $this->verifyCpanelProvisioning($manager);
+    }
+
+    private function verifyCpanelProvisioning(StoreManager $manager): void
+    {
+        $panel = 'https://cpanel.example.test:2083';
+        config([
+            'tenancy.database.provisioner' => 'cpanel',
+            'tenancy.database.cpanel.url' => $panel,
+            'tenancy.database.cpanel.user' => 'conta_teste',
+            'tenancy.database.cpanel.token' => 'cpanel-qa-token',
+        ]);
+        $store = $manager->register([
+            'slug' => 'loja-cpanel', 'name' => 'Loja cPanel',
+            'owner_name' => 'Dono da Loja', 'owner_email' => 'cpanel@example.test',
+        ]);
+        $database = $store->tenancy_db_name;
+        $databaseManager = $store->database()->manager();
+        $endpoint = $panel.'/execute/Mysql/';
+
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+        Http::fake([
+            $endpoint.'list_databases' => Http::sequence()
+                ->push(['result' => ['status' => 1, 'data' => []]])
+                ->push(['result' => ['status' => 1, 'data' => [['database' => $database]]]]),
+            $endpoint.'create_database*' => function (Request $request) use ($database, $databaseManager, $store) {
+                parse_str(parse_url($request->url(), PHP_URL_QUERY) ?? '', $query);
+                $this->assertSame(['name' => $database], $query);
+                $this->assertTrue($databaseManager->createDatabase($store));
+
+                return Http::response(['result' => ['status' => 1]]);
+            },
+            $endpoint.'set_privileges_on_database*' => Http::sequence()
+                ->push(['result' => ['status' => 0, 'errors' => ['Falha ao atribuir acesso cpanel-qa-token']]])
+                ->push(['result' => ['status' => 1]]),
+        ]);
+
+        try {
+            $manager->prepare($store);
+            $this->fail('O provisionamento deveria falhar quando o cPanel recusa o acesso ao banco.');
+        } catch (RuntimeException $error) {
+            $this->assertStringContainsString('Falha ao atribuir acesso', $error->getMessage());
+            $this->assertStringNotContainsString('cpanel-qa-token', $error->getMessage());
+        }
+        $this->assertSame(Store::FAILED, $store->refresh()->status);
+        $this->assertSame([], Schema::getTableListing($database));
+
+        $manager->prepare($store);
+        $this->assertSame(Store::ACTIVE, $store->refresh()->status);
+        $manager->inStore($store, function () use ($database): void {
+            $this->assertSame($database, DB::getDatabaseName());
+            $this->assertTrue(User::query()->sole()->hasRole('Admin'));
+        });
+
+        $requests = Http::recorded()->pluck(0);
+        $this->assertSame([
+            'list_databases', 'create_database', 'set_privileges_on_database',
+            'list_databases', 'set_privileges_on_database',
+        ], $requests->map(fn (Request $request) => basename(parse_url($request->url(), PHP_URL_PATH)))->all());
+        foreach ($requests as $request) {
+            $this->assertTrue($request->hasHeader('Authorization', 'cpanel conta_teste:cpanel-qa-token'));
+        }
+        parse_str(parse_url($requests->last()->url(), PHP_URL_QUERY) ?? '', $grant);
+        $this->assertSame([
+            'user' => $store->database()->connection()['username'],
+            'database' => $database,
+            'privileges' => 'ALL PRIVILEGES',
+        ], $grant);
+        $this->assertFalse(tenancy()->initialized);
     }
 
     private function verifyPilotSeeder(StoreManager $manager): void
