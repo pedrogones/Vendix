@@ -7,11 +7,9 @@ use App\Services\Ai\AgentContext;
 use App\Services\Ai\GeminiAgent;
 use App\Services\Cart\CartService;
 use App\Services\Chatbot\ProductRuleService;
-use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\ValidationException;
-use RuntimeException;
-use UnexpectedValueException;
+use Throwable;
 
 class StorefrontClassifier
 {
@@ -54,6 +52,24 @@ class StorefrontClassifier
             return null;
         }
 
+        try {
+            return $this->classifyWithModel($message, $state, $sessionId);
+        } catch (Throwable $exception) {
+            Log::warning('storefront_agent.classify_failed', [
+                'store_id' => tenant('id'),
+                'error' => $exception->getMessage(),
+            ]);
+
+            return null;
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $state
+     * @return array{intent: string, entities: array<string, mixed>, confidence: float, source: string}|null
+     */
+    private function classifyWithModel(string $message, array $state, string $sessionId): ?array
+    {
         $candidates = $this->products->searchCandidates($message, 5);
         $catalog = $candidates->map(fn ($product): array => [
             'id' => (int) $product->id,
@@ -78,12 +94,7 @@ class StorefrontClassifier
                 ])->values()->all(),
             ],
             'catalog_matches' => $catalog,
-            'delivery_neighborhoods' => DeliveryZone::query()
-                ->where('is_active', true)
-                ->orderBy('name')
-                ->limit(20)
-                ->pluck('name')
-                ->all(),
+            'delivery_neighborhoods' => $this->neighborhoods(),
         ];
 
         try {
@@ -103,7 +114,12 @@ class StorefrontClassifier
                 'neighborhood' => 'nullable|string|max:80',
                 'question' => 'nullable|string|max:240',
             ])->validate();
-        } catch (UnexpectedValueException|ValidationException|RuntimeException|ConnectionException) {
+        } catch (Throwable $exception) {
+            Log::warning('storefront_agent.classify_failed', [
+                'store_id' => tenant('id'),
+                'error' => $exception->getMessage(),
+            ]);
+
             return null;
         }
 
@@ -125,6 +141,23 @@ class StorefrontClassifier
             'confidence' => 0.9,
             'source' => 'storefront_agent',
         ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function neighborhoods(): array
+    {
+        try {
+            return DeliveryZone::query()
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->limit(20)
+                ->pluck('name')
+                ->all();
+        } catch (Throwable) {
+            return [];
+        }
     }
 
     private function instruction(): string
