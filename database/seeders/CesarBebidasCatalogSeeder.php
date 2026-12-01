@@ -116,7 +116,11 @@ class CesarBebidasCatalogSeeder extends Seeder
         $created = 0;
         foreach ($rows as [$name, $categorySlug, $price, $promo, $onSale, $stock, $barcode, $description]) {
             $slug = Str::slug($name);
-            if (Product::query()->where(fn ($q) => $q->where('slug', $slug)->orWhere('barcode', $barcode))->exists()) {
+            $existing = Product::query()->where(fn ($q) => $q->where('slug', $slug)->orWhere('barcode', $barcode))->first();
+            if ($existing) {
+                if ($existing->image_id === null) {
+                    $this->attachImage($existing, $categories[$categorySlug]->name);
+                }
                 continue;
             }
 
@@ -180,7 +184,7 @@ class CesarBebidasCatalogSeeder extends Seeder
             'extension' => 'png',
             'mime_type' => 'image/png',
             'size' => strlen($png),
-            'status' => 'ready',
+            'status' => true,
         ]);
         $product->image_id = $archive->id;
         $product->save();
