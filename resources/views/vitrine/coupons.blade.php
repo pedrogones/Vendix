@@ -30,25 +30,26 @@
             <div class="section__head">
                 <h1 class="section__title">Cupons da loja</h1>
             </div>
+            <div class="coupon-list">
             @forelse ($coupons as $coupon)
                 <article class="coupon-card">
                     <strong>{{ $coupon->code }}</strong>
-                    <p>{{ $coupon->name }}</p>
                     <p>
                         @if ($coupon->type === \App\Models\Coupon::PERCENT)
-                            {{ rtrim(rtrim(number_format((float) $coupon->value, 2, ',', '.'), '0'), ',') }}% de desconto
+                            {{ rtrim(rtrim(number_format((float) $coupon->value, 2, ',', '.'), '0'), ',') }}%
                         @else
-                            R$ {{ number_format((float) $coupon->value, 2, ',', '.') }} de desconto
+                            R$ {{ number_format((float) $coupon->value, 2, ',', '.') }}
                         @endif
+                        · {{ $coupon->name }}
                         @if ($coupon->min_subtotal)
-                            · pedido mínimo R$ {{ number_format((float) $coupon->min_subtotal, 2, ',', '.') }}
+                            · mín. R$ {{ number_format((float) $coupon->min_subtotal, 2, ',', '.') }}
                         @endif
                     </p>
-                    <p class="coupon-card__hint">Aplique o código na sacola.</p>
                 </article>
             @empty
                 <div class="empty">Nenhum cupom ativo no momento.</div>
             @endforelse
+            </div>
         </section>
     </main>
     @include('vitrine.partials.tabbar')

@@ -336,9 +336,18 @@ a { color: inherit; text-decoration: none; }
 }
 .pick__card small { color: var(--tinta-soft); }
 .rail-item__img { width: 22px; height: 22px; border-radius: 999px; object-fit: cover; }
-.coupon-card { background: #fff; border: 1px dashed var(--folha); border-radius: 16px; padding: 1rem; margin-bottom: .7rem; }
-.coupon-card strong { letter-spacing: .06em; }
-.coupon-card__hint { margin: .4rem 0 0; color: var(--tinta-soft); font-size: .85rem; }
+.coupon-list { display: grid; gap: .4rem; }
+.coupon-card {
+    display: grid; gap: .1rem;
+    background: #fff; border: 1px solid var(--borda); border-radius: 12px;
+    padding: .55rem .75rem;
+}
+.coupon-card strong { letter-spacing: .04em; font-size: .92rem; }
+.coupon-card p { margin: 0; color: var(--tinta-soft); font-size: .82rem; }
+.order-facts { margin-top: 1rem; }
+.order-items { list-style: none; margin: .2rem 0 0; padding: 0; display: grid; gap: .35rem; }
+.order-items li { display: flex; justify-content: space-between; gap: .75rem; font-size: .9rem; }
+.order-items span { color: var(--tinta-soft); white-space: nowrap; }
 .tabbar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 55;
     display: grid; grid-template-columns: repeat(4, 1fr);

@@ -38,7 +38,7 @@ class CustomerAccountTest extends TestCase
         $this->assertStringNotContainsString('href="'.url('/admin').'"', $html);
     }
 
-    public function test_staff_conta_still_opens_admin(): void
+    public function test_staff_conta_stays_on_the_storefront(): void
     {
         Permission::findOrCreate('view-dashboard', 'web');
         $user = User::factory()->create();
@@ -46,6 +46,7 @@ class CustomerAccountTest extends TestCase
         $this->actingAs($user);
 
         $html = $this->get(route('vitrine.preview'))->assertOk()->getContent();
-        $this->assertStringContainsString('href="'.url('/admin').'"', $html);
+        $this->assertStringContainsString(route('portal.account'), $html);
+        $this->assertStringNotContainsString('href="'.url('/admin').'"', $html);
     }
 }

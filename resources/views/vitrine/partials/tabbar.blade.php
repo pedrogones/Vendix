@@ -12,12 +12,7 @@
         <span>Pedidos</span>
     </a>
     @auth
-        @php
-            $contaHref = auth()->user()->can('view-dashboard')
-                ? url('/admin')
-                : route('portal.account');
-        @endphp
-        <a href="{{ $contaHref }}" class="{{ request()->routeIs('portal.account') ? 'is-active' : '' }}">
+        <a href="{{ route('portal.account') }}" class="{{ request()->routeIs('portal.account') ? 'is-active' : '' }}">
             <i class="fa-solid fa-user" aria-hidden="true"></i>
             <span>Conta</span>
         </a>
