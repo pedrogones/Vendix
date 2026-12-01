@@ -15,6 +15,7 @@ use App\Services\Sales\ChatOrderLookupService;
 use App\Services\StorefrontAgent\ProductAnswerBuilder;
 use App\Services\StorefrontAgent\StorePublicProfile;
 use Illuminate\Contracts\Cache\LockTimeoutException;
+use Throwable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -1222,6 +1223,10 @@ class ChatbotService
             });
         } catch (LockTimeoutException) {
             return false;
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return true;
         }
     }
 

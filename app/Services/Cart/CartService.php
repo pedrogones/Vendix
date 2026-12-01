@@ -19,14 +19,23 @@ class CartService
             return $callback();
         }
 
-        return Cache::lock('chatbot:lock:'.hash('sha256', $sessionId), 120)->block(5, function () use ($sessionId, $callback): mixed {
-            $this->locks[$sessionId] = true;
-            try {
-                return $callback();
-            } finally {
-                unset($this->locks[$sessionId]);
+        try {
+            return Cache::lock('chatbot:lock:'.hash('sha256', $sessionId), 120)->block(5, function () use ($sessionId, $callback): mixed {
+                $this->locks[$sessionId] = true;
+                try {
+                    return $callback();
+                } finally {
+                    unset($this->locks[$sessionId]);
+                }
+            });
+        } catch (\Throwable $exception) {
+            if ($exception instanceof \Illuminate\Contracts\Cache\LockTimeoutException) {
+                throw $exception;
             }
-        });
+            report($exception);
+
+            return $callback();
+        }
     }
 
     public function get(string $sessionId): array
