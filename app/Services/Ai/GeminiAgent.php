@@ -27,6 +27,7 @@ class GeminiAgent
             AgentContext::StorefrontShopper => config('services.storefront_agent.api_key'),
             AgentContext::StoreOperator => config('services.store_assistant.api_key'),
             AgentContext::StorefrontTheme => config('services.storefront_theme.api_key'),
+            AgentContext::StoryPost => config('services.store_assistant.api_key'),
         };
 
         return trim((string) ($specific ?: config('services.gemini.api_key')));
@@ -38,6 +39,7 @@ class GeminiAgent
             AgentContext::StorefrontShopper => (string) config('services.storefront_agent.model', 'gemini-3.5-flash-lite'),
             AgentContext::StoreOperator => (string) config('services.store_assistant.model', 'gemini-3.5-flash-lite'),
             AgentContext::StorefrontTheme => (string) config('services.storefront_theme.model', 'gemini-3.5-flash-lite'),
+            AgentContext::StoryPost => (string) config('services.store_assistant.model', 'gemini-3.5-flash-lite'),
         };
     }
 }

@@ -21,6 +21,7 @@ class StoreRolesSeeder extends Seeder
         $this->call(StorefrontThemePermissionsSeeder::class);
         $this->call(StoreAssistantPermissionsSeeder::class);
         $this->call(StoreSettingsPermissionsSeeder::class);
+        $this->call(InstagramStoryPermissionsSeeder::class);
 
         $permissions = [
 
