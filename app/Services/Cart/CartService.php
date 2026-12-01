@@ -186,6 +186,14 @@ class CartService
 
     private function emptyCart(): array
     {
-        return ['items' => [], 'subtotal' => 0.0, 'discount' => 0.0, 'total' => 0.0, 'coupon' => null, 'checkout_key' => null];
+        return [
+            'items' => [],
+            'subtotal' => 0.0,
+            'discount' => 0.0,
+            'total' => 0.0,
+            'total_items' => 0,
+            'coupon' => null,
+            'checkout_key' => null,
+        ];
     }
 }

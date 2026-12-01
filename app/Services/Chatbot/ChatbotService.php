@@ -1197,8 +1197,8 @@ class ChatbotService
             'message' => $message,
             'meta' => array_merge([
                 'step' => $state['step'],
-                'cart_total_items' => $cart['total_items'],
-                'cart_subtotal' => $cart['subtotal'],
+                'cart_total_items' => (int) ($cart['total_items'] ?? 0),
+                'cart_subtotal' => (float) ($cart['subtotal'] ?? 0),
             ], $extraMeta),
         ];
     }
