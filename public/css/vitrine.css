@@ -73,19 +73,26 @@ a { color: inherit; text-decoration: none; }
 .btn--ghost { background: #fff; border: 1px solid var(--borda); color: var(--tinta); }
 .btn--primary:hover { filter: brightness(.95); }
 
-.banners { background: #fff; }
+.banners { background: transparent; }
 .banner {
     display: block;
     width: min(100% - 1.5rem, var(--max));
     margin: .85rem auto 0;
-    border-radius: 16px;
-    overflow: hidden;
-    box-shadow: var(--sombra);
+    background: transparent;
 }
-.banner img { width: 100%; height: 180px; object-fit: cover; }
-.banner__caption { padding: .7rem .95rem .85rem; background: #fff; }
-.banner__caption h1 { margin: 0; font-size: 1rem; font-weight: 800; }
-.banner__caption p { margin: .2rem 0 0; color: var(--tinta-soft); font-size: .88rem; }
+.banner img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 2.4 / 1;
+    object-fit: cover;
+    object-position: center;
+    border-radius: 18px;
+    background: #111;
+}
+.banner__caption { padding: .55rem .15rem 0; background: transparent; }
+.banner__caption h1 { margin: 0; font-size: 1.05rem; font-weight: 800; }
+.banner__caption p { margin: .15rem 0 0; color: var(--tinta-soft); font-size: .9rem; }
 
 .hero--fallback {
     width: min(100% - 1.5rem, var(--max));
@@ -392,7 +399,7 @@ a { color: inherit; text-decoration: none; }
 .chat-panel { bottom: 8.4rem; }
 
 @media (min-width: 760px) {
-    .banner img { height: 260px; }
+    .banner img { aspect-ratio: 3.1 / 1; }
     .hero--fallback { padding: 2.2rem 1.6rem; }
 }
 @media (max-width: 720px) {
