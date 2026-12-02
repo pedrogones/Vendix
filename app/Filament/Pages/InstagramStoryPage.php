@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Models\Product;
 use App\Models\StoryPost;
+use App\Models\StoryTemplate;
 use App\Services\Instagram\InstagramStoryService;
 use BackedEnum;
 use Filament\Forms\Components\FileUpload;
@@ -79,9 +80,8 @@ class InstagramStoryPage extends Page implements HasForms
                             ->required(),
                         FileUpload::make('template')
                             ->label('Modelo do story')
-                            ->helperText('A arte de referência. O Gemini encaixa a foto do produto nesse modelo.')
+                            ->helperText('Envie uma vez. Ele fica salvo e só é trocado quando você manda outro arquivo.')
                             ->image()
-                            ->required()
                             ->storeFiles(false)
                             ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp']),
                         TextInput::make('display_name')
@@ -108,7 +108,12 @@ class InstagramStoryPage extends Page implements HasForms
             return;
         }
 
-        [$template, $templateMime] = $this->templateBinary($state['template'] ?? null);
+        [$template, $templateMime] = $this->storedTemplate($state['template'] ?? null);
+        if ($template === null) {
+            Notification::make()->danger()->title('Envie um modelo de story.')->send();
+
+            return;
+        }
         $story = $stories->make(
             $product,
             $template,
@@ -173,6 +178,30 @@ class InstagramStoryPage extends Page implements HasForms
         return response()->streamDownload(function () use ($binary): void {
             echo $binary;
         }, $this->filename, ['Content-Type' => 'image/png']);
+    }
+
+    /**
+     * @return array{0: ?string, 1: ?string}
+     */
+    private function storedTemplate(mixed $upload): array
+    {
+        [$binary, $mime] = $this->templateBinary($upload);
+        if (is_string($binary) && $binary !== '') {
+            $extension = str_contains((string) $mime, 'png') ? 'png' : (str_contains((string) $mime, 'webp') ? 'webp' : 'jpg');
+            $path = 'stories/modelo.'.$extension;
+            Storage::disk('public')->put($path, $binary);
+            $current = StoryTemplate::query()->latest('id')->first() ?? new StoryTemplate;
+            if ($current->exists && $current->image_path !== $path) {
+                Storage::disk('public')->delete($current->image_path);
+            }
+            $current->fill(['image_path' => $path, 'mime_type' => $mime ?: 'image/jpeg'])->save();
+
+            return [$binary, $current->mime_type];
+        }
+
+        $saved = StoryTemplate::current();
+
+        return [$saved?->contents(), $saved?->mime_type];
     }
 
     private function remember(Product $product, array $story): void

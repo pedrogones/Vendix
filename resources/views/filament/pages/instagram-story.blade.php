@@ -19,6 +19,14 @@
         </div>
     @endif
 
+    @php($savedTemplate = \App\Models\StoryTemplate::current())
+    @if ($savedTemplate)
+        <div style="margin-top: 1.5rem; max-width: 220px;">
+            <p style="margin: 0 0 .4rem; font-size: .8rem; font-weight: 700;">Modelo salvo</p>
+            <img src="{{ $savedTemplate->imageUrl() }}" alt="Modelo salvo" style="width: 100%; border-radius: 12px;">
+        </div>
+    @endif
+
     <div style="margin-top: 2rem;">
         <h2 style="margin: 0 0 .75rem; font-size: 1rem; font-weight: 700;">Artes geradas</h2>
         @if ($history->isEmpty())
