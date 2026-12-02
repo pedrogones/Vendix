@@ -5,7 +5,10 @@ namespace App\Filament\Pages;
 use App\Models\Product;
 use App\Services\Instagram\InstagramStoryService;
 use BackedEnum;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
@@ -14,6 +17,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Livewire\Attributes\Locked;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use UnitEnum;
 
@@ -71,6 +75,22 @@ class InstagramStoryPage extends Page implements HasForms
                             ->options(fn (): array => Product::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all())
                             ->searchable()
                             ->required(),
+                        FileUpload::make('template')
+                            ->label('Modelo do story')
+                            ->helperText('A arte de referência. O Gemini encaixa a foto do produto nesse modelo.')
+                            ->image()
+                            ->required()
+                            ->storeFiles(false)
+                            ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp']),
+                        TextInput::make('display_name')
+                            ->label('Nome no story')
+                            ->helperText('Opcional. Em branco, usa o nome do produto.')
+                            ->maxLength(80),
+                        Textarea::make('comment')
+                            ->label('Frase')
+                            ->helperText('Opcional. Ex.: Não perca nossa oferta.')
+                            ->maxLength(80)
+                            ->rows(2),
                     ]),
             ]);
     }
@@ -78,20 +98,42 @@ class InstagramStoryPage extends Page implements HasForms
     public function generate(InstagramStoryService $stories): void
     {
         abort_unless(static::canAccess() && $this->storeId === tenant('id'), 403);
-        $productId = $this->form->getState()['product_id'] ?? null;
-        $product = Product::query()->with('image')->where('is_active', true)->find($productId);
+        $state = $this->form->getState();
+        $product = Product::query()->with('image')->where('is_active', true)->find($state['product_id'] ?? null);
         if ($product === null) {
             Notification::make()->danger()->title('Escolha um produto ativo.')->send();
 
             return;
         }
 
-        $story = $stories->make($product);
+        [$template, $templateMime] = $this->templateBinary($state['template'] ?? null);
+        $story = $stories->make(
+            $product,
+            $template,
+            $templateMime,
+            $state['display_name'] ?? null,
+            $state['comment'] ?? null,
+        );
         $this->headline = $story['headline'];
         $this->caption = $story['caption'];
         $this->png = $story['png'];
         $this->filename = $story['filename'];
         Notification::make()->success()->title('Story pronto para baixar.')->send();
+    }
+
+    /**
+     * @return array{0: ?string, 1: ?string}
+     */
+    private function templateBinary(mixed $upload): array
+    {
+        $file = is_array($upload) ? reset($upload) : $upload;
+        if (! $file instanceof TemporaryUploadedFile) {
+            return [null, null];
+        }
+
+        $contents = $file->get();
+
+        return [is_string($contents) ? $contents : null, $file->getMimeType()];
     }
 
     public function download(): StreamedResponse

@@ -5,6 +5,7 @@ namespace App\Services\Instagram;
 use App\Models\Product;
 use App\Services\Ai\AgentContext;
 use App\Services\Ai\GeminiAgent;
+use App\Services\Ai\GeminiStoryImage;
 use App\Services\Storefront\StorefrontThemeService;
 use App\Services\Storefront\StoreSettingsService;
 use Illuminate\Support\Facades\Storage;
@@ -16,6 +17,7 @@ class InstagramStoryService
 
     public function __construct(
         private GeminiAgent $gemini,
+        private GeminiStoryImage $images,
         private InstagramStoryRenderer $renderer,
         private StoreSettingsService $settings,
         private StorefrontThemeService $themes,
@@ -26,24 +28,37 @@ class InstagramStoryService
         return tenancy()->initialized && (auth()->user()?->can(self::PERMISSION) ?? false);
     }
 
-    public function make(Product $product): array
+    public function make(Product $product, ?string $template = null, ?string $templateMime = null, ?string $displayName = null, ?string $comment = null): array
     {
         $store = $this->settings->current()->trade_name;
+        $name = trim((string) $displayName) !== '' ? trim((string) $displayName) : $product->name;
+        $comment = trim((string) $comment);
         $price = (float) $product->final_price;
         $compare = $product->is_on_sale && (float) $product->price > $price
             ? 'De '.$this->money((float) $product->price)
             : null;
-        $copy = $this->copy($store, $product->name, $price, $compare !== null);
-        $theme = $this->themes->published();
-        $png = $this->renderer->render([
-            'store' => $store,
-            'headline' => $copy['headline'],
-            'product' => $product->name,
-            'price' => $this->money($price),
-            'compare' => $compare,
-            'primary' => (string) ($theme['primary'] ?? '#121212'),
-            'accent' => (string) ($theme['accent'] ?? '#F4C430'),
-        ], $this->photo($product));
+        $copy = $this->copy($store, $name, $price, $compare !== null, $comment);
+        $photo = $this->photo($product);
+        $png = null;
+        if (is_string($template) && $template !== '' && $this->images->configured()) {
+            try {
+                $png = $this->images->compose($this->imageInstruction($store, $name, $this->money($price), $compare, $comment, $photo !== null), $template, $templateMime ?: 'image/png', $photo, 'image/jpeg');
+            } catch (Throwable) {
+                $png = null;
+            }
+        }
+        if ($png === null) {
+            $theme = $this->themes->published();
+            $png = $this->renderer->render([
+                'store' => $store,
+                'headline' => $comment !== '' ? $comment : $copy['headline'],
+                'product' => $name,
+                'price' => $this->money($price),
+                'compare' => $compare,
+                'primary' => (string) ($theme['primary'] ?? '#121212'),
+                'accent' => (string) ($theme['accent'] ?? '#F4C430'),
+            ], $photo);
+        }
 
         return [
             'headline' => $copy['headline'],
@@ -53,7 +68,27 @@ class InstagramStoryService
         ];
     }
 
-    public function copy(string $store, string $product, float $price, bool $onSale): array
+    private function imageInstruction(string $store, string $name, string $price, ?string $compare, string $comment, bool $hasPhoto): string
+    {
+        $lines = [
+            'Crie um story vertical 9:16 para Instagram.',
+            'A primeira imagem é o modelo de layout. Preserve a composição, as cores e o estilo.',
+            $hasPhoto
+                ? 'A segunda imagem é a foto real do produto. Use esse produto, sem trocar por outro.'
+                : 'Não há foto do produto. Não invente embalagem de marca.',
+            "Escreva somente estes textos: loja {$store}; nome {$name}; preço {$price}.",
+        ];
+        if ($compare) {
+            $lines[] = "Preço anterior: {$compare}. Não invente outro desconto.";
+        }
+        if ($comment !== '') {
+            $lines[] = "Frase extra, exatamente: {$comment}.";
+        }
+
+        return implode(' ', $lines);
+    }
+
+    public function copy(string $store, string $product, float $price, bool $onSale, string $comment = ''): array
     {
         $money = $this->money($price);
         $fallback = [
@@ -73,6 +108,7 @@ TXT, [
                 'product' => $product,
                 'price' => $money,
                 'on_sale' => $onSale,
+                'comment' => $comment,
             ], [
                 'type' => 'object',
                 'properties' => [
