@@ -6,6 +6,7 @@ use App\Models\Product;
 use App\Services\Ai\AgentContext;
 use App\Services\Ai\GeminiAgent;
 use App\Services\Ai\GeminiStoryImage;
+use App\Services\Ai\OpenAiStoryImage;
 use App\Services\Storefront\StorefrontThemeService;
 use App\Services\Storefront\StoreSettingsService;
 use Illuminate\Support\Facades\Storage;
@@ -18,6 +19,7 @@ class InstagramStoryService
     public function __construct(
         private GeminiAgent $gemini,
         private GeminiStoryImage $images,
+        private OpenAiStoryImage $openAiImages,
         private InstagramStoryRenderer $renderer,
         private StoreSettingsService $settings,
         private StorefrontThemeService $themes,
@@ -49,14 +51,17 @@ class InstagramStoryService
             'compare' => $compare,
         ];
         if (is_string($template) && $template !== '') {
-            if ($this->images->configured()) {
+            $images = $this->imageClient();
+            if ($images->configured()) {
                 try {
-                    $png = $this->images->compose($this->imageInstruction($store, $name, $this->money($price), $compare, $comment, $photo !== null), $template, $templateMime ?: 'image/png', $photo, 'image/jpeg');
+                    $png = $images->compose($this->imageInstruction($store, $name, $this->money($price), $compare, $comment, $photo !== null), $template, $templateMime ?: 'image/png', $photo, 'image/jpeg');
                 } catch (Throwable $exception) {
                     $error = $exception->getMessage();
                 }
             } else {
-                $error = 'A chave do Gemini não está configurada para gerar imagem.';
+                $error = $this->usesOpenAi()
+                    ? 'A chave da OpenAI não está configurada para gerar imagem.'
+                    : 'A chave do Gemini não está configurada para gerar imagem.';
             }
         }
         if ($png === null && ! (is_string($template) && $template !== '')) {
@@ -146,6 +151,16 @@ TXT, [
     private function money(float $value): string
     {
         return 'R$ '.number_format($value, 2, ',', '.');
+    }
+
+    private function usesOpenAi(): bool
+    {
+        return config('services.story_image.provider') === 'openai';
+    }
+
+    private function imageClient(): GeminiStoryImage|OpenAiStoryImage
+    {
+        return $this->usesOpenAi() ? $this->openAiImages : $this->images;
     }
 
     private function photo(Product $product): ?string

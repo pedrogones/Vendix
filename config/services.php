@@ -69,7 +69,10 @@ return [
     ],
 
     'story_image' => [
+        'provider' => env('STORY_IMAGE_PROVIDER', 'gemini'),
         'model' => env('GEMINI_STORY_IMAGE_MODEL', 'gemini-2.5-flash-image'),
+        'openai_key' => env('OPENAI_API_KEY'),
+        'openai_model' => env('OPENAI_STORY_IMAGE_MODEL', 'gpt-image-2.5-sunburst'),
     ],
 
     'storefront_agent' => [

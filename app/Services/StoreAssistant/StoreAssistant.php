@@ -76,7 +76,12 @@ class StoreAssistant
             return $this->logged($started, 'chat', $this->message('O chat está indisponível no momento. Os atalhos continuam disponíveis.', status: 'provider_unavailable'));
         }
 
-        return $this->logged($started, 'chat', $this->answer($intent, $explicitPeriod), $intent);
+        $reply = $this->answer($intent, $explicitPeriod);
+        if ($intent === AssistantIntent::Clarify) {
+            $reply['text'] = $this->classifier->explain($question);
+        }
+
+        return $this->logged($started, 'chat', $reply, $intent);
     }
 
     public function shortcut(string $key): array
@@ -134,7 +139,7 @@ class StoreAssistant
                 'No Relatório de vendas, selecione o período. O relatório separa vendas confirmadas dos recebimentos e estornos lançados no intervalo.',
                 SalesReport::class, 'Abrir relatório de vendas',
             ),
-            AssistantIntent::Clarify => $this->message('Você quer consultar estoque, pedidos, caixa ou recebimentos? Também posso explicar como usar essas telas.', status: 'clarifying'),
+            AssistantIntent::Clarify => $this->message('Não entendi o que você quis dizer. Talvez esteja fora do que eu cubro: estoque, pedidos do chat, caixa e recebimentos.', status: 'clarifying'),
             AssistantIntent::Unsupported => $this->message('O assistente responde sobre a operação desta loja. Para executar alterações, use as telas do Vendix com uma conta autorizada.', status: 'outside_scope'),
         };
     }

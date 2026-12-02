@@ -4,6 +4,7 @@ namespace App\Services\StoreAssistant;
 
 use App\Services\Ai\AgentContext;
 use App\Services\Ai\GeminiAgent;
+use Throwable;
 use UnexpectedValueException;
 
 class StoreQuestionClassifier
@@ -63,5 +64,36 @@ TEXT;
         }
 
         return $intent;
+    }
+
+    public function explain(string $question): string
+    {
+        $fallback = 'Não entendi o que você quis dizer. Talvez esteja fora do que eu cubro: estoque, pedidos do chat, caixa e recebimentos.';
+        if (! $this->configured()) {
+            return $fallback;
+        }
+
+        try {
+            $answer = $this->gemini->generate(
+                AgentContext::StoreOperator,
+                'A pergunta do lojista não coube em estoque, pedidos do chat, caixa ou recebimentos. Responda em uma frase curta, em português. Diga que não entendeu o que ele quis dizer e que talvez esteja fora do que você cobre. Cite esses quatro assuntos. Não invente número, pedido ou saldo.',
+                ['question' => mb_substr(trim($question), 0, 400)],
+                [
+                    'type' => 'object',
+                    'properties' => [
+                        'reply' => ['type' => 'string'],
+                    ],
+                    'required' => ['reply'],
+                    'additionalProperties' => false,
+                ],
+                180,
+            );
+        } catch (Throwable) {
+            return $fallback;
+        }
+
+        $reply = trim((string) ($answer['reply'] ?? ''));
+
+        return $reply !== '' ? mb_substr($reply, 0, 280) : $fallback;
     }
 }
