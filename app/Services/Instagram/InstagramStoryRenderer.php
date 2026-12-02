@@ -6,6 +6,48 @@ use RuntimeException;
 
 class InstagramStoryRenderer
 {
+    public function renderOnTemplate(string $template, array $card): string
+    {
+        if (! function_exists('imagecreatetruecolor')) {
+            throw new RuntimeException('O servidor não tem a extensão GD, necessária para montar o story.');
+        }
+
+        $source = @imagecreatefromstring($template);
+        if ($source === false) {
+            throw new RuntimeException('O modelo enviado não é uma imagem válida.');
+        }
+
+        $width = 1080;
+        $height = 1920;
+        $image = imagecreatetruecolor($width, $height);
+        imagecopyresampled($image, $source, 0, 0, 0, 0, $width, $height, imagesx($source), imagesy($source));
+        imagedestroy($source);
+
+        $shade = imagecolorallocatealpha($image, 0, 0, 0, 50);
+        $ink = imagecolorallocate($image, 255, 255, 255);
+        $accent = imagecolorallocate($image, 244, 196, 48);
+        imagefilledrectangle($image, 0, 1420, $width, $height, $shade);
+        $font = $this->font();
+        $this->text($image, $font, 42, 64, 1540, $ink, $this->wrap($card['product'], 24));
+        $this->text($image, $font, 64, 64, 1680, $accent, $card['price']);
+        if ($card['compare'] !== null) {
+            $this->text($image, $font, 28, 64, 1760, $ink, $card['compare']);
+        }
+        if (filled($card['headline'] ?? null)) {
+            $this->text($image, $font, 28, 64, 1840, $ink, $this->wrap((string) $card['headline'], 36));
+        }
+
+        ob_start();
+        imagepng($image);
+        $png = ob_get_clean();
+        imagedestroy($image);
+        if (! is_string($png) || $png === '') {
+            throw new RuntimeException('Não foi possível gerar a imagem do story.');
+        }
+
+        return $png;
+    }
+
     public function render(array $card, ?string $photo): string
     {
         if (! function_exists('imagecreatetruecolor')) {

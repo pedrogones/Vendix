@@ -40,11 +40,26 @@ class InstagramStoryService
         $copy = $this->copy($store, $name, $price, $compare !== null, $comment);
         $photo = $this->photo($product);
         $png = null;
-        if (is_string($template) && $template !== '' && $this->images->configured()) {
-            try {
-                $png = $this->images->compose($this->imageInstruction($store, $name, $this->money($price), $compare, $comment, $photo !== null), $template, $templateMime ?: 'image/png', $photo, 'image/jpeg');
-            } catch (Throwable) {
-                $png = null;
+        $error = null;
+        $card = [
+            'store' => $store,
+            'headline' => $comment !== '' ? $comment : $copy['headline'],
+            'product' => $name,
+            'price' => $this->money($price),
+            'compare' => $compare,
+        ];
+        if (is_string($template) && $template !== '') {
+            if ($this->images->configured()) {
+                try {
+                    $png = $this->images->compose($this->imageInstruction($store, $name, $this->money($price), $compare, $comment, $photo !== null), $template, $templateMime ?: 'image/png', $photo, 'image/jpeg');
+                } catch (Throwable $exception) {
+                    $error = $exception->getMessage();
+                }
+            } else {
+                $error = 'A chave do Gemini não está configurada para gerar imagem.';
+            }
+            if ($png === null) {
+                $png = $this->renderer->renderOnTemplate($template, $card);
             }
         }
         if ($png === null) {
@@ -65,6 +80,7 @@ class InstagramStoryService
             'caption' => $copy['caption'],
             'png' => base64_encode($png),
             'filename' => 'story-'.$product->getKey().'.png',
+            'error' => $error,
         ];
     }
 

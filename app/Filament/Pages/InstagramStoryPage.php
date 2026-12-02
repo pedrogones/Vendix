@@ -118,6 +118,11 @@ class InstagramStoryPage extends Page implements HasForms
         $this->caption = $story['caption'];
         $this->png = $story['png'];
         $this->filename = $story['filename'];
+        if (filled($story['error'] ?? null)) {
+            Notification::make()->warning()->title('O modelo foi usado, mas o Gemini não gerou a arte.')->body($story['error'])->send();
+
+            return;
+        }
         Notification::make()->success()->title('Story pronto para baixar.')->send();
     }
 
@@ -127,13 +132,22 @@ class InstagramStoryPage extends Page implements HasForms
     private function templateBinary(mixed $upload): array
     {
         $file = is_array($upload) ? reset($upload) : $upload;
-        if (! $file instanceof TemporaryUploadedFile) {
-            return [null, null];
+        if ($file instanceof TemporaryUploadedFile) {
+            $contents = $file->get();
+
+            return [is_string($contents) ? $contents : null, $file->getMimeType()];
+        }
+        if (is_string($file)) {
+            foreach ([$file, storage_path('app/'.$file), storage_path('app/livewire-tmp/'.basename($file))] as $path) {
+                if (is_file($path)) {
+                    $contents = file_get_contents($path);
+
+                    return [is_string($contents) ? $contents : null, mime_content_type($path) ?: 'image/jpeg'];
+                }
+            }
         }
 
-        $contents = $file->get();
-
-        return [is_string($contents) ? $contents : null, $file->getMimeType()];
+        return [null, null];
     }
 
     public function download(): StreamedResponse

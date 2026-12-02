@@ -31,7 +31,7 @@ class GeminiStoryImage
             ]);
 
         if (! $response->successful()) {
-            throw new RuntimeException('O Gemini não gerou a imagem do story.');
+            throw new RuntimeException('O Gemini recusou a imagem (HTTP '.$response->status().').');
         }
 
         $parts = $response->json('candidates.0.content.parts');
