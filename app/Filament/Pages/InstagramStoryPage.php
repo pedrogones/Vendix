@@ -45,6 +45,8 @@ class InstagramStoryPage extends Page implements HasForms
 
     public ?array $data = [];
 
+    public ?array $templateData = [];
+
     public string $headline = '';
 
     public string $caption = '';
@@ -63,6 +65,12 @@ class InstagramStoryPage extends Page implements HasForms
         abort_unless(static::canAccess(), 403);
         $this->storeId = tenant('id');
         $this->form->fill(['product_id' => null]);
+        $this->templateForm->fill();
+    }
+
+    protected function getForms(): array
+    {
+        return ['form', 'templateForm'];
     }
 
     public function form(Schema $schema): Schema
@@ -75,15 +83,10 @@ class InstagramStoryPage extends Page implements HasForms
                     ->components([
                         Select::make('product_id')
                             ->label('Produto')
+                            ->placeholder('Selecione')
                             ->options(fn (): array => Product::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all())
                             ->searchable()
                             ->required(),
-                        FileUpload::make('template')
-                            ->label('Modelo do story')
-                            ->helperText('Envie uma vez. Ele fica salvo e só é trocado quando você manda outro arquivo.')
-                            ->image()
-                            ->storeFiles(false)
-                            ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp']),
                         TextInput::make('display_name')
                             ->label('Nome no story')
                             ->helperText('Opcional. Em branco, usa o nome do produto.')
@@ -97,6 +100,35 @@ class InstagramStoryPage extends Page implements HasForms
             ]);
     }
 
+    public function templateForm(Schema $schema): Schema
+    {
+        return $schema
+            ->statePath('templateData')
+            ->components([
+                FileUpload::make('template')
+                    ->label(StoryTemplate::current() ? 'Trocar modelo' : 'Enviar modelo')
+                    ->helperText('Obrigatório enquanto não houver um modelo salvo.')
+                    ->image()
+                    ->required(fn (): bool => StoryTemplate::current() === null)
+                    ->storeFiles(false)
+                    ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp']),
+            ]);
+    }
+
+    public function saveTemplate(): void
+    {
+        abort_unless(static::canAccess() && $this->storeId === tenant('id'), 403);
+        $upload = $this->templateForm->getState()['template'] ?? null;
+        [$binary] = $this->storedTemplate($upload);
+        if ($binary === null) {
+            Notification::make()->danger()->title('Envie a imagem do modelo.')->send();
+
+            return;
+        }
+        $this->templateForm->fill();
+        Notification::make()->success()->title('Modelo guardado.')->send();
+    }
+
     public function generate(InstagramStoryService $stories): void
     {
         abort_unless(static::canAccess() && $this->storeId === tenant('id'), 403);
@@ -108,7 +140,9 @@ class InstagramStoryPage extends Page implements HasForms
             return;
         }
 
-        [$template, $templateMime] = $this->storedTemplate($state['template'] ?? null);
+        $saved = StoryTemplate::current();
+        $template = $saved?->contents();
+        $templateMime = $saved?->mime_type;
         if ($template === null) {
             Notification::make()->danger()->title('Envie um modelo de story.')->send();
 
