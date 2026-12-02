@@ -18,4 +18,22 @@
             </div>
         </div>
     @endif
+
+    <div style="margin-top: 2rem;">
+        <h2 style="margin: 0 0 .75rem; font-size: 1rem; font-weight: 700;">Artes geradas</h2>
+        @if ($history->isEmpty())
+            <p style="margin: 0; opacity: .7;">Nenhuma arte salva ainda.</p>
+        @else
+            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: .75rem;">
+                @foreach ($history as $item)
+                    <article>
+                        <img src="{{ $item->imageUrl() }}" alt="{{ $item->product_name }}" style="width: 100%; border-radius: 12px;">
+                        <p style="margin: .4rem 0 0; font-size: .8rem; font-weight: 700;">{{ $item->product_name }}</p>
+                        <p style="margin: 0; font-size: .75rem; opacity: .7;">{{ $item->created_at->format('d/m H:i') }}</p>
+                        <x-filament::button type="button" size="sm" color="gray" wire:click="downloadSaved({{ $item->id }})" style="margin-top: .35rem;">Baixar</x-filament::button>
+                    </article>
+                @endforeach
+            </div>
+        @endif
+    </div>
 </x-filament-panels::page>

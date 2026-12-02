@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Models\Product;
+use App\Models\StoryPost;
 use App\Services\Instagram\InstagramStoryService;
 use BackedEnum;
 use Filament\Forms\Components\FileUpload;
@@ -16,6 +17,7 @@ use Filament\Pages\Page;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Locked;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -118,6 +120,9 @@ class InstagramStoryPage extends Page implements HasForms
         $this->caption = $story['caption'];
         $this->png = $story['png'];
         $this->filename = $story['filename'];
+        if ($this->png !== '') {
+            $this->remember($product, $story);
+        }
         if (filled($story['error'] ?? null)) {
             Notification::make()->warning()->title('O Gemini não gerou o story.')->body($story['error'])->send();
 
@@ -150,6 +155,15 @@ class InstagramStoryPage extends Page implements HasForms
         return [null, null];
     }
 
+    public function downloadSaved(int $storyId): StreamedResponse
+    {
+        abort_unless(static::canAccess() && $this->storeId === tenant('id'), 403);
+        $story = StoryPost::query()->findOrFail($storyId);
+        abort_unless(Storage::disk('public')->exists($story->image_path), 404);
+
+        return Storage::disk('public')->download($story->image_path, 'story-'.$story->id.'.png');
+    }
+
     public function download(): StreamedResponse
     {
         abort_unless(static::canAccess() && $this->storeId === tenant('id') && $this->png !== '', 403);
@@ -159,5 +173,30 @@ class InstagramStoryPage extends Page implements HasForms
         return response()->streamDownload(function () use ($binary): void {
             echo $binary;
         }, $this->filename, ['Content-Type' => 'image/png']);
+    }
+
+    private function remember(Product $product, array $story): void
+    {
+        $binary = base64_decode($story['png'], true);
+        if (! is_string($binary) || $binary === '') {
+            return;
+        }
+        $path = 'stories/'.now()->format('YmdHis').'-'.$product->getKey().'.png';
+        Storage::disk('public')->put($path, $binary);
+        StoryPost::query()->create([
+            'user_id' => auth()->id(),
+            'product_id' => $product->getKey(),
+            'product_name' => $product->name,
+            'headline' => $story['headline'],
+            'caption' => $story['caption'],
+            'image_path' => $path,
+        ]);
+    }
+
+    protected function getViewData(): array
+    {
+        return [
+            'history' => StoryPost::query()->latest()->limit(24)->get(),
+        ];
     }
 }
