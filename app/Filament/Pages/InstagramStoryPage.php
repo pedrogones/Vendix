@@ -5,15 +5,22 @@ namespace App\Filament\Pages;
 use App\Models\Product;
 use App\Services\Instagram\InstagramStoryService;
 use BackedEnum;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Concerns\InteractsWithForms;
+use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Livewire\Attributes\Locked;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use UnitEnum;
 
-class InstagramStoryPage extends Page
+class InstagramStoryPage extends Page implements HasForms
 {
+    use InteractsWithForms;
+
     protected static ?string $title = 'Story de promoção';
 
     protected static ?string $slug = 'story-de-promocao';
@@ -29,7 +36,7 @@ class InstagramStoryPage extends Page
     #[Locked]
     public string $storeId;
 
-    public ?int $productId = null;
+    public ?array $data = [];
 
     public string $headline = '';
 
@@ -48,12 +55,31 @@ class InstagramStoryPage extends Page
     {
         abort_unless(static::canAccess(), 403);
         $this->storeId = tenant('id');
+        $this->form->fill(['product_id' => null]);
+    }
+
+    public function form(Schema $schema): Schema
+    {
+        return $schema
+            ->statePath('data')
+            ->components([
+                Section::make('Produto')
+                    ->description('O story usa a foto, o nome e o preço cadastrados. Nada é publicado no Instagram nem na vitrine.')
+                    ->components([
+                        Select::make('product_id')
+                            ->label('Produto')
+                            ->options(fn (): array => Product::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all())
+                            ->searchable()
+                            ->required(),
+                    ]),
+            ]);
     }
 
     public function generate(InstagramStoryService $stories): void
     {
         abort_unless(static::canAccess() && $this->storeId === tenant('id'), 403);
-        $product = Product::query()->with('image')->where('is_active', true)->find($this->productId);
+        $productId = $this->form->getState()['product_id'] ?? null;
+        $product = Product::query()->with('image')->where('is_active', true)->find($productId);
         if ($product === null) {
             Notification::make()->danger()->title('Escolha um produto ativo.')->send();
 
@@ -77,12 +103,5 @@ class InstagramStoryPage extends Page
         return response()->streamDownload(function () use ($binary): void {
             echo $binary;
         }, $this->filename, ['Content-Type' => 'image/png']);
-    }
-
-    protected function getViewData(): array
-    {
-        return [
-            'products' => Product::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'price', 'promotional_price', 'is_on_sale']),
-        ];
     }
 }
