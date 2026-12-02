@@ -91,7 +91,13 @@ class User extends Authenticatable implements HasAvatar, FilamentUser
     }
     public function canAccessPanel(Panel $panel): bool
     {
-        return ! $this->hasRole('Cliente') && $this->can('view-dashboard');
+        if ($panel->getId() !== 'admin') {
+            return false;
+        }
+
+        $onlyCustomer = $this->hasRole('Cliente') && ! $this->hasAnyRole(['Admin', 'Gestor', 'Operador', 'Leitor']);
+
+        return ! $onlyCustomer && $this->can('view-dashboard');
     }
 //    public function setAvatarAttribute($value): void
 //    {
