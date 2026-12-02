@@ -28,6 +28,10 @@
         </aside>
     </div>
 
+    @if ($notice !== '')
+        <p style="margin: 1rem 0 0; max-width: 42rem;">{{ $notice }}</p>
+    @endif
+
     @if ($png !== '')
         <div style="margin-top: 1.5rem; display: grid; gap: 1rem; max-width: 320px;">
             <img src="data:image/png;base64,{{ $png }}" alt="Prévia do story" style="width: 100%; border-radius: 16px;">

@@ -55,6 +55,8 @@ class InstagramStoryPage extends Page implements HasForms
 
     public string $filename = 'story.png';
 
+    public string $notice = '';
+
     public static function canAccess(): bool
     {
         return InstagramStoryService::canAccess();
@@ -135,7 +137,8 @@ class InstagramStoryPage extends Page implements HasForms
         $state = $this->form->getState();
         $product = Product::query()->with('image')->where('is_active', true)->find($state['product_id'] ?? null);
         if ($product === null) {
-            Notification::make()->danger()->title('Escolha um produto ativo.')->send();
+            $this->notice = 'Escolha um produto ativo.';
+            Notification::make()->danger()->title($this->notice)->send();
 
             return;
         }
@@ -144,10 +147,12 @@ class InstagramStoryPage extends Page implements HasForms
         $template = $saved?->contents();
         $templateMime = $saved?->mime_type;
         if ($template === null) {
-            Notification::make()->danger()->title('Envie um modelo de story.')->send();
+            $this->notice = 'Envie um modelo de story.';
+            Notification::make()->danger()->title($this->notice)->send();
 
             return;
         }
+        $this->notice = 'Gerando o story…';
         $story = $stories->make(
             $product,
             $template,
@@ -162,11 +167,13 @@ class InstagramStoryPage extends Page implements HasForms
         if ($this->png !== '') {
             $this->remember($product, $story);
         }
-        if (filled($story['error'] ?? null)) {
-            Notification::make()->warning()->title('O Gemini não gerou o story.')->body($story['error'])->send();
+        if ($this->png === '' || filled($story['error'] ?? null)) {
+            $this->notice = $story['error'] ?: 'O Gemini não devolveu a imagem.';
+            Notification::make()->warning()->title('O Gemini não gerou o story.')->body($this->notice)->send();
 
             return;
         }
+        $this->notice = 'Story pronto.';
         Notification::make()->success()->title('Story pronto para baixar.')->send();
     }
 

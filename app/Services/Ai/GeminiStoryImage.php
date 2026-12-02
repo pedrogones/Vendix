@@ -20,6 +20,20 @@ class GeminiStoryImage
             $parts[] = ['inline_data' => ['mime_type' => $productMime ?: 'image/jpeg', 'data' => base64_encode($productPhoto)]];
         }
 
+        try {
+            return $this->request($parts, [
+                'responseModalities' => ['TEXT', 'IMAGE'],
+                'imageConfig' => ['aspectRatio' => '9:16'],
+            ]);
+        } catch (RuntimeException) {
+            return $this->request($parts, [
+                'responseModalities' => ['IMAGE'],
+            ]);
+        }
+    }
+
+    private function request(array $parts, array $generationConfig): string
+    {
         $response = Http::acceptJson()
             ->withHeaders(['x-goog-api-key' => $this->apiKey()])
             ->withOptions(['allow_redirects' => false])
@@ -27,10 +41,7 @@ class GeminiStoryImage
             ->timeout(90)
             ->post('https://generativelanguage.googleapis.com/v1beta/models/'.$this->model().':generateContent', [
                 'contents' => [['parts' => $parts]],
-                'generationConfig' => [
-                    'responseModalities' => ['TEXT', 'IMAGE'],
-                    'imageConfig' => ['aspectRatio' => '9:16'],
-                ],
+                'generationConfig' => $generationConfig,
             ]);
 
         if (! $response->successful()) {
