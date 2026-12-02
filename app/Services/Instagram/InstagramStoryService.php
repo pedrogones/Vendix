@@ -58,11 +58,8 @@ class InstagramStoryService
             } else {
                 $error = 'A chave do Gemini não está configurada para gerar imagem.';
             }
-            if ($png === null) {
-                $png = $this->renderer->renderOnTemplate($template, $card);
-            }
         }
-        if ($png === null) {
+        if ($png === null && ! (is_string($template) && $template !== '')) {
             $theme = $this->themes->published();
             $png = $this->renderer->render([
                 'store' => $store,
@@ -78,7 +75,7 @@ class InstagramStoryService
         return [
             'headline' => $copy['headline'],
             'caption' => $copy['caption'],
-            'png' => base64_encode($png),
+            'png' => is_string($png) ? base64_encode($png) : '',
             'filename' => 'story-'.$product->getKey().'.png',
             'error' => $error,
         ];

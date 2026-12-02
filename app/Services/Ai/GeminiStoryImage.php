@@ -23,19 +23,29 @@ class GeminiStoryImage
         $response = Http::acceptJson()
             ->withHeaders(['x-goog-api-key' => $this->apiKey()])
             ->withOptions(['allow_redirects' => false])
-            ->connectTimeout(4)
-            ->timeout(45)
+            ->connectTimeout(8)
+            ->timeout(90)
             ->post('https://generativelanguage.googleapis.com/v1beta/models/'.$this->model().':generateContent', [
                 'contents' => [['parts' => $parts]],
-                'generationConfig' => ['responseModalities' => ['IMAGE']],
+                'generationConfig' => [
+                    'responseModalities' => ['TEXT', 'IMAGE'],
+                    'imageConfig' => ['aspectRatio' => '9:16'],
+                ],
             ]);
 
         if (! $response->successful()) {
-            throw new RuntimeException('O Gemini recusou a imagem (HTTP '.$response->status().').');
+            $detail = $response->json('error.message');
+            throw new RuntimeException(is_string($detail) && $detail !== ''
+                ? $detail
+                : 'O Gemini recusou a imagem (HTTP '.$response->status().').');
         }
 
-        $parts = $response->json('candidates.0.content.parts');
-        foreach (is_array($parts) ? $parts : [] as $part) {
+        $returned = $response->json('candidates.0.content.parts');
+        $note = '';
+        foreach (is_array($returned) ? $returned : [] as $part) {
+            if (! is_array($part)) {
+                continue;
+            }
             $data = $part['inlineData']['data'] ?? $part['inline_data']['data'] ?? null;
             if (is_string($data) && $data !== '') {
                 $binary = base64_decode($data, true);
@@ -43,9 +53,12 @@ class GeminiStoryImage
                     return $binary;
                 }
             }
+            if (is_string($part['text'] ?? null)) {
+                $note .= $part['text'];
+            }
         }
 
-        throw new RuntimeException('O Gemini respondeu sem imagem.');
+        throw new RuntimeException(trim($note) !== '' ? trim($note) : 'O Gemini respondeu sem imagem.');
     }
 
     private function apiKey(): string

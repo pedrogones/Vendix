@@ -119,7 +119,7 @@ class InstagramStoryPage extends Page implements HasForms
         $this->png = $story['png'];
         $this->filename = $story['filename'];
         if (filled($story['error'] ?? null)) {
-            Notification::make()->warning()->title('O modelo foi usado, mas o Gemini não gerou a arte.')->body($story['error'])->send();
+            Notification::make()->warning()->title('O Gemini não gerou o story.')->body($story['error'])->send();
 
             return;
         }
