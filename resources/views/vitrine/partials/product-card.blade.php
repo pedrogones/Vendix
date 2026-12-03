@@ -17,9 +17,7 @@
 
     $filterable = $filterable ?? false;
     $offerStrip = $offerStrip ?? false;
-    $searchText = \Illuminate\Support\Str::lower(
-        $product->name.' '.(string) optional($product->category)->name
-    );
+    $heroFeature = $heroFeature ?? false;
 @endphp
 
 <button
@@ -27,40 +25,41 @@
     @if($filterable)
         data-product-card="1"
         data-category-id="{{ (int) ($product->category_id ?? 0) }}"
-        data-search="{{ $searchText }}"
+        data-search="{{ $product->name.' '.($product->category?->name ?? '') }}"
     @endif
     data-product-id="{{ $product->id }}"
     data-product-name="{{ $product->name }}"
     data-product-price="{{ $hasPromotion ? number_format((float) $product->promotional_price, 2, ',', '.') : number_format((float) $product->price, 2, ',', '.') }}"
     data-product-image="{{ $imageUrl }}"
-    class="{{ $offerStrip ? 'offer-card' : 'product' }}"
+    @class(['offer-card' => $offerStrip, 'product' => ! $offerStrip, 'offer-card--hero' => $heroFeature])
 >
     <div class="{{ $offerStrip ? 'offer-card__img' : 'product__img' }}">
         @if ($hasImage)
             <img
                 src="{{ $imageUrl }}"
-                alt="{{ $product->name }}"
-                loading="lazy"
+                alt=""
+                @if ($heroFeature) fetchpriority="high" @else loading="lazy" @endif
+                decoding="async"
             />
         @else
             <span class="img-fallback" aria-hidden="true">{{ $initials !== '' ? $initials : '?' }}</span>
         @endif
 
         @if ($hasPromotion && $discount !== null)
-            <span class="badge-off">{{ $discount }}% OFF</span>
+            <span class="badge-off">−{{ $discount }}%</span>
         @elseif ($hasPromotion)
             <span class="badge-off">Oferta</span>
         @endif
 
-        @if ($outOfStock && ! $offerStrip)
+        @if ($outOfStock)
             <span class="badge-out">Indisponível</span>
         @endif
     </div>
 
     <div class="{{ $offerStrip ? 'offer-card__body' : 'product__body' }}">
-        @unless ($offerStrip)
-            <p class="product__cat">{{ $product->category?->name ?? 'Sem categoria' }}</p>
-        @endunless
+        @if (! $offerStrip && $product->category)
+            <p class="product__cat">{{ $product->category->name }}</p>
+        @endif
 
         <{{ $offerStrip ? 'p' : 'h3' }} class="{{ $offerStrip ? 'offer-card__name' : 'product__name' }}">
             {{ $product->name }}
@@ -73,8 +72,10 @@
             <p class="price-now">R$ {{ number_format((float) $product->price, 2, ',', '.') }}</p>
         @endif
 
-        @unless ($offerStrip)
-            <span class="product__ask">Adicionar</span>
-        @endunless
+        @if (! $offerStrip && ! $outOfStock)
+            <span class="product__ask">Adicionar <x-storefront-icon name="plus" /></span>
+        @elseif ($heroFeature)
+            <span class="hero__product-link">Ver produto <x-storefront-icon name="arrow" /></span>
+        @endif
     </div>
 </button>

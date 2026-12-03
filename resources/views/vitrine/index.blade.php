@@ -10,8 +10,7 @@
     <link rel="icon" href="{{ $faviconUrl }}" type="image/png" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,600;0,9..40,700;1,9..40,400&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" integrity="sha512-SnH5WK+bZxgPHs44uWIX+LLJAJ9/2PkPKZ5QiAj6Ta86w+fsb2TkcmfRyVX3pBnMFcV7oQPJkl9QevSCWr3W6A==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400..800&family=Fraunces:opsz,wght@9..144,650..800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ asset('css/vitrine.css') }}?v={{ @filemtime(public_path('css/vitrine.css')) }}">
     <style>
         :root {
@@ -20,181 +19,111 @@
             --citrico: {{ $theme['accent'] }};
             --hero: {{ $heroColor }};
         }
-        body[data-typeface="editorial"] { --fonte-titulo: Georgia, serif; }
+        body[data-typeface="editorial"] { --fonte-titulo: Fraunces, Georgia, serif; }
         body[data-typeface="classic"] { --fonte-titulo: Georgia, serif; }
     </style>
 </head>
-<body data-typeface="{{ $theme['typeface'] }}" data-density="{{ $theme['density'] }}">
-    <div class="topbar">
+<body class="storefront-home" data-typeface="{{ $theme['typeface'] }}" data-density="{{ $theme['density'] }}">
+    <header class="topbar">
         <div class="wrap topbar__inner">
-            <a href="#top" class="topbar__brand">
-                <img src="{{ $logoUrl }}" alt="{{ $company['name'] }}" />
+            <a href="#top" class="topbar__brand" aria-label="{{ $company['name'] }}">
+                <img src="{{ $logoUrl }}" alt="" />
                 <span>{{ $company['name'] }}</span>
             </a>
             <label class="search">
                 <span class="sr-only">Buscar produtos</span>
-                <input id="products-search" type="search" placeholder="Buscar no catálogo..." autocomplete="off" />
+                <x-storefront-icon name="search" />
+                <input id="products-search" type="search" placeholder="Buscar produtos" autocomplete="off" aria-controls="products-grid" />
             </label>
             <div class="topbar__actions">
+                <a class="icon-btn topbar__account" href="{{ auth()->check() ? route('portal.account') : route('portal.login') }}" aria-label="{{ auth()->check() ? 'Minha conta' : 'Entrar' }}">
+                    <x-storefront-icon name="user" />
+                </a>
                 <button type="button" class="icon-btn icon-btn--cart" id="topbar-cart" aria-label="Abrir sacola">
-                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                        <path d="M6 7h12l-1 12H7L6 7z" />
-                        <path d="M9 7a3 3 0 0 1 6 0" />
-                    </svg>
+                    <x-storefront-icon name="bag" />
                     <span class="topbar-cart__label">Sacola</span>
                     <span class="cart-count" id="cart-count">0</span>
                 </button>
-                <button type="button" class="btn btn--primary" id="topbar-chat">Pedir</button>
             </div>
         </div>
-    </div>
+    </header>
 
-    @if ($banners->isNotEmpty())
-        <div class="banners" id="top">
-            @foreach ($banners as $banner)
-                <a class="banner" href="{{ $banner->href() }}">
-                    <img src="{{ $banner->imageUrl() }}" alt="{{ $banner->title ?: $company['name'] }}">
-                    @if ($banner->title || $banner->subtitle)
-                        <div class="banner__caption">
-                            @if ($banner->title)<h1>{{ $banner->title }}</h1>@endif
-                            @if ($banner->subtitle)<p>{{ $banner->subtitle }}</p>@endif
-                        </div>
+    <main>
+        @include('vitrine.partials.hero')
+
+        <section class="wrap browse" aria-labelledby="browse-title">
+            <div class="browse__head">
+                <h2 id="browse-title">Vai de quê hoje?</h2>
+                <div class="browse__links">
+                    @if ($promotionalProducts->isNotEmpty())
+                        <a href="#ofertas"><x-storefront-icon name="tag" /> Ofertas</a>
                     @endif
-                </a>
-            @endforeach
-        </div>
-    @else
-        <header class="hero hero--fallback" id="top">
-            <div class="wrap hero__content">
-                <h1>{{ $theme['headline'] ?: $company['name'] }}</h1>
-                @if ($theme['description'])
-                    <p class="hero__lead">{{ $theme['description'] }}</p>
-                @endif
-                <p class="hero__meta">
-                    @if ($company['phone'])<span>{{ $company['phone'] }}</span>@endif
-                    @if ($company['address'])<span>{{ $company['address'] }}</span>@endif
-                    @if ($company['hours'])<span>{{ $company['hours'] }}</span>@endif
-                </p>
-                <div class="hero__actions">
-                    <button type="button" class="btn btn--primary" id="hero-chat">Pedir no chat</button>
-                    <a href="#catalogo" class="btn btn--ghost">Ver catálogo</a>
+                    <a href="{{ route('vitrine.coupons') }}"><x-storefront-icon name="ticket" /> Cupons</a>
+                    <a href="{{ route('order-status.show') }}"><x-storefront-icon name="receipt" /> Pedidos</a>
                 </div>
             </div>
-        </header>
-    @endif
-
-    <main class="wrap">
-        <section class="section" id="vai-de-que">
-            <h2 class="pick__title">Vai de quê hoje?</h2>
-            <div class="pick">
-                <a class="pick__card" href="#ofertas">
-                    <span class="pick__ico" aria-hidden="true"><i class="fa-solid fa-tags"></i></span>
-                    <strong>Ofertas</strong>
-                    <small>Promoções da casa</small>
-                </a>
-                <a class="pick__card" href="{{ route('vitrine.coupons') }}">
-                    <span class="pick__ico" aria-hidden="true"><i class="fa-solid fa-ticket"></i></span>
-                    <strong>Cupons</strong>
-                    <small>Desconto na sacola</small>
-                </a>
-                <a class="pick__card" href="{{ route('order-status.show') }}">
-                    <span class="pick__ico" aria-hidden="true"><i class="fa-solid fa-receipt"></i></span>
-                    <strong>Pedidos</strong>
-                    <small>Consultar pelo telefone</small>
-                </a>
-                <a class="pick__card" href="#catalogo">
-                    <span class="pick__ico" aria-hidden="true"><i class="fa-solid fa-store"></i></span>
-                    <strong>Catálogo</strong>
-                    <small>Ver tudo da loja</small>
-                </a>
-            </div>
-        </section>
-
-        <section class="section" id="como-pedir">
-            <div class="paths">
-                <button type="button" class="path path--chat" id="path-chat">
-                    <span>Pedir no chat</span>
-                    <small>Monte o pedido em conversa</small>
-                </button>
-                <a href="#catalogo" class="path path--catalog">
-                    <span>Ver o catálogo</span>
-                    <small>Escolha e coloque na sacola</small>
-                </a>
-            </div>
-            <div class="how">
-                <article><strong>1. Escolha</strong><p>Ofertas e catálogo desta loja.</p></article>
-                <article><strong>2. Sacola ou chat</strong><p>Adicione produtos ou peça em conversa.</p></article>
-                <article><strong>3. Retirada ou entrega</strong>
-                    <p>
-                        @if ($company['delivery_text']) {{ $company['delivery_text'] }}
-                        @elseif ($company['pickup_enabled']) Retirada no local{{ $company['address'] ? ': '.$company['address'] : '' }}.
-                        @else Combine a entrega no chat.
-                        @endif
-                    </p>
-                </article>
+            <div class="rail-wrap">
+                <button type="button" class="rail-nav" id="rail-prev" aria-label="Categorias anteriores" aria-controls="category-chips-container" hidden><x-storefront-icon name="previous" /></button>
+                <div class="rail" id="category-chips-container" role="group" aria-label="Filtrar produtos por categoria">
+                    <button type="button" class="rail-item" data-category-chip="all" aria-pressed="true" aria-controls="products-grid">
+                        <span class="rail-item__mark"><x-storefront-icon name="grid" /></span>
+                        <span>Todos os produtos</span>
+                    </button>
+                    @foreach ($categories as $category)
+                        @php
+                            $categoryPhoto = $category->imageUrl() ?: $categoryPhotos->get($category->id);
+                        @endphp
+                        <button type="button" class="rail-item" data-category-chip="item" data-category-id="{{ $category->id }}" aria-pressed="false" aria-controls="products-grid">
+                            <span class="rail-item__mark">
+                                @if ($categoryPhoto)
+                                    <img class="rail-item__img" src="{{ $categoryPhoto }}" alt="" loading="lazy" decoding="async">
+                                @else
+                                    <x-storefront-icon name="box" />
+                                @endif
+                            </span>
+                            <span>{{ $category->name }}</span>
+                        </button>
+                    @endforeach
+                </div>
+                <button type="button" class="rail-nav" id="rail-next" aria-label="Mais categorias" aria-controls="category-chips-container" hidden><x-storefront-icon name="next" /></button>
             </div>
         </section>
 
         @if ($theme['offers_first'] && $promotionalProducts->isNotEmpty())
-            <section class="section" id="ofertas">
-                <div class="section__head"><h2 class="section__title">Ofertas</h2></div>
-                <div class="strip">
-                    @foreach ($promotionalProducts as $product)
-                        @include('vitrine.partials.product-card', ['product' => $product, 'offerStrip' => true])
-                    @endforeach
-                </div>
-            </section>
+            @include('vitrine.partials.offers')
         @endif
 
-        <section class="section" id="catalogo">
+        <section class="wrap section storefront-catalog" id="catalogo" aria-labelledby="catalog-title">
             <div class="section__head">
-                <h2 class="section__title">Catálogo</h2>
-                <span class="section__hint" id="products-page-indicator">Página 1</span>
-            </div>
-            <div class="rail-wrap">
-                <button type="button" class="rail-nav" id="rail-prev" aria-label="Categorias anteriores">‹</button>
-                <div class="rail" id="category-chips-container" role="group" aria-label="Categorias">
-                    <button type="button" class="rail-item" data-category-chip="all" aria-pressed="true">
-                        <span class="rail-item__mark">*</span>Todas
-                    </button>
-                    @foreach ($categories as $category)
-                        <button type="button" class="rail-item" data-category-chip="item" data-category-id="{{ $category->id }}" aria-pressed="false">
-                            @if ($category->imageUrl())
-                                <img class="rail-item__img" src="{{ $category->imageUrl() }}" alt="">
-                            @else
-                                <span class="rail-item__mark">{{ \Illuminate\Support\Str::upper(\Illuminate\Support\Str::substr($category->name, 0, 1)) }}</span>
-                            @endif
-                            {{ $category->name }}
-                        </button>
-                    @endforeach
-                </div>
-                <button type="button" class="rail-nav" id="rail-next" aria-label="Mais categorias">›</button>
+                <h2 class="section__title" id="catalog-title" tabindex="-1">Catálogo</h2>
+                <span class="section__hint" id="products-page-indicator" aria-live="polite"></span>
             </div>
             <div id="products-grid" class="grid">
                 @foreach ($products as $product)
                     @include('vitrine.partials.product-card', ['product' => $product, 'filterable' => true])
                 @endforeach
             </div>
-            <div id="products-empty" class="empty hidden">Nenhum produto encontrado para o filtro atual.</div>
+            <div id="products-empty" class="empty{{ $products->isNotEmpty() ? ' hidden' : '' }}">Nenhum produto encontrado.</div>
             <div id="products-pagination" class="pager">
                 <button id="products-prev" type="button" class="page-btn">Anterior</button>
-                <div id="products-pages" style="display:flex;gap:0.4rem"></div>
+                <div id="products-pages"></div>
                 <button id="products-next" type="button" class="page-btn">Próxima</button>
             </div>
         </section>
 
-        @unless ($theme['offers_first'])
-            @if ($promotionalProducts->isNotEmpty())
-                <section class="section" id="ofertas">
-                    <div class="section__head"><h2 class="section__title">Ofertas</h2></div>
-                    <div class="strip">
-                        @foreach ($promotionalProducts as $product)
-                            @include('vitrine.partials.product-card', ['product' => $product, 'offerStrip' => true])
-                        @endforeach
-                    </div>
-                </section>
+        @if (! $theme['offers_first'] && $promotionalProducts->isNotEmpty())
+            @include('vitrine.partials.offers')
+        @endif
+
+        <section class="wrap store-services" aria-label="Como comprar">
+            @if ($company['delivery_text'])
+                <div><x-storefront-icon name="truck" /><span><strong>Entrega</strong><small>{{ $company['delivery_text'] }}</small></span></div>
             @endif
-        @endunless
+            @if ($company['pickup_enabled'] && $company['address'])
+                <div><x-storefront-icon name="pin" /><span><strong>Retirada na loja</strong><small>{{ $company['address'] }}</small></span></div>
+            @endif
+            <button type="button" id="path-chat"><x-storefront-icon name="chat" /><span><strong>Pedir no chat</strong><small>Monte seu pedido em uma conversa</small></span><x-storefront-icon name="arrow" /></button>
+        </section>
     </main>
 
     @php
@@ -216,7 +145,7 @@
             <ul class="site-footer__facts">
                 @if ($company['phone'])
                     <li>
-                        <span class="site-footer__ico" aria-hidden="true">☎</span>
+                        <span class="site-footer__ico"><x-storefront-icon name="phone" /></span>
                         @if ($whatsappUrl)
                             <a href="{{ $whatsappUrl }}" target="_blank" rel="noopener">{{ $company['phone'] }}</a>
                         @else
@@ -225,13 +154,13 @@
                     </li>
                 @endif
                 @if ($company['address'])
-                    <li><span class="site-footer__ico" aria-hidden="true">⌂</span><span>{{ $company['address'] }}@if (!empty($company['city'])) · {{ $company['city'] }}@endif</span></li>
+                    <li><span class="site-footer__ico"><x-storefront-icon name="pin" /></span><span>{{ $company['address'] }}@if (!empty($company['city'])) · {{ $company['city'] }}@endif</span></li>
                 @endif
                 @if ($company['hours'])
-                    <li><span class="site-footer__ico" aria-hidden="true">◷</span><span>{{ $company['hours'] }}</span></li>
+                    <li><span class="site-footer__ico"><x-storefront-icon name="clock" /></span><span>{{ $company['hours'] }}</span></li>
                 @endif
                 @if ($company['cnpj'])
-                    <li><span class="site-footer__ico" aria-hidden="true">▣</span><span>CNPJ: {{ $company['cnpj'] }}</span></li>
+                    <li><span class="site-footer__ico"><x-storefront-icon name="receipt" /></span><span>CNPJ {{ $company['cnpj'] }}</span></li>
                 @endif
             </ul>
             <ul class="site-footer__tags">
@@ -275,9 +204,9 @@
                 <h2 id="pdp-name"></h2>
                 <p class="price-now" id="pdp-price"></p>
                 <div class="qty">
-                    <button type="button" id="pdp-minus">−</button>
+                    <button type="button" id="pdp-minus" aria-label="Reduzir quantidade"><x-storefront-icon name="minus" /></button>
                     <span id="pdp-qty">1</span>
-                    <button type="button" id="pdp-plus">+</button>
+                    <button type="button" id="pdp-plus" aria-label="Aumentar quantidade"><x-storefront-icon name="plus" /></button>
                 </div>
                 <button type="button" class="btn btn--primary" id="pdp-add">Adicionar à sacola</button>
                 <button type="button" class="btn btn--ghost" id="pdp-close" style="margin-top:.5rem">Fechar</button>
@@ -285,14 +214,14 @@
         </div>
     </div>
 
-    <button type="button" class="chat-fab" id="chatbot-toggle" aria-label="Abrir chat">💬</button>
+    <button type="button" class="chat-fab" id="chatbot-toggle" aria-label="Abrir chat" aria-controls="chatbot-panel" aria-expanded="false"><x-storefront-icon name="chat" /></button>
     <section class="chat-panel" id="chatbot-panel" aria-live="polite">
         <header class="chat-panel__head">
             <div>
                 <p class="chat-panel__eyebrow">Assistente da loja</p>
                 <p class="chat-panel__title">{{ $company['name'] }}</p>
             </div>
-            <button type="button" class="chat-panel__close" id="chatbot-minimize" aria-label="Fechar">✕</button>
+            <button type="button" class="chat-panel__close" id="chatbot-minimize" aria-label="Fechar chat"><x-storefront-icon name="close" /></button>
         </header>
         <div id="chatbot-messages" class="chat-panel__msgs">
             <div class="chatbot-bubble chatbot-bubble--bot">Olá! Diga o que precisa — posso montar o pedido e combinar retirada ou entrega.</div>

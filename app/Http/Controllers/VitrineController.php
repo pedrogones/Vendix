@@ -5,8 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Category;
 use App\Models\Product;
 use App\Services\Cart\CouponService;
-use App\Services\Storefront\StoreSettingsService;
 use App\Services\Storefront\StorefrontThemeService;
+use App\Services\Storefront\StoreSettingsService;
 use App\Services\Storefront\ThemeSettings;
 use App\Services\StorefrontAgent\StorePublicProfile;
 use Illuminate\Contracts\View\View;
@@ -59,6 +59,12 @@ class VitrineController extends Controller
             ->orderByDesc('created_at')
             ->get();
 
+        $productsWithPhotos = $products->filter(fn (Product $product): bool => filled($product->image?->path));
+        $categoryPhotos = $productsWithPhotos
+            ->whereNotNull('category_id')
+            ->unique('category_id')
+            ->mapWithKeys(fn (Product $product): array => [$product->category_id => $product->image->url]);
+
         $promotionalProducts = Product::query()
             ->with('image')
             ->where('is_active', true)
@@ -92,7 +98,9 @@ class VitrineController extends Controller
         return [
             'banners' => $this->settings->activeBanners(),
             'categories' => $categories,
+            'categoryPhotos' => $categoryPhotos,
             'company' => $company,
+            'featuredProduct' => $productsWithPhotos->first(fn (Product $product): bool => $product->stock > 0),
             'faviconUrl' => $setting?->faviconUrl() ?: asset_('assets/favicon-32x32.png'),
             'heroColor' => $heroColor,
             'logoUrl' => $setting?->logoUrl() ?: asset_('assets/brand/logo-c.png'),

@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\Archive;
+use App\Models\Category;
 use App\Models\PlatformPlan;
 use App\Models\Product;
 use App\Models\StorefrontBanner;
@@ -81,15 +83,41 @@ class StorefrontRelease4bTest extends TestCase
     {
         Storage::fake('public');
         StorefrontBanner::query()->create([
+            'title' => 'Campanha secundária',
+            'image_path' => UploadedFile::fake()->image('secondary.jpg', 800, 320)->store('storefront', 'public'),
+            'sort' => 2,
+            'is_active' => true,
+        ]);
+        StorefrontBanner::query()->create([
             'title' => 'Campanha Roxo',
             'image_path' => UploadedFile::fake()->image('hero.jpg', 800, 320)->store('storefront', 'public'),
             'sort' => 1,
             'is_active' => true,
         ]);
 
-        $html = $this->get(route('vitrine.preview'))->assertOk()->getContent();
-        $this->assertStringContainsString('Campanha Roxo', $html);
-        $this->assertStringNotContainsString('hero--fallback', $html);
+        $this->get(route('vitrine.preview'))->assertOk()
+            ->assertSeeInOrder(['Campanha Roxo', 'Campanha secundária'])
+            ->assertSee('Próxima campanha')
+            ->assertDontSee('hero--fallback');
+    }
+
+    public function test_category_without_a_cover_uses_a_photo_from_its_visible_catalog(): void
+    {
+        Storage::fake('public');
+        $category = Category::query()->create(['name' => 'Cafés', 'slug' => 'cafes', 'context' => 'product', 'status' => true]);
+        $photo = Archive::query()->create([
+            'disk' => 'public', 'path' => 'products/cafe.jpg', 'type' => 'image', 'mime_type' => 'image/jpeg',
+            'original_name' => 'cafe.jpg', 'extension' => 'jpg', 'size' => 500,
+        ]);
+        app(ProductWriteService::class)->save([
+            'name' => 'Café em grãos', 'slug' => 'cafe-graos', 'price' => 25, 'stock' => 5,
+            'is_active' => true, 'category_id' => $category->id, 'image_id' => $photo->id,
+        ]);
+
+        $this->get(route('vitrine.preview'))->assertOk()
+            ->assertSee('hero--with-product', false)
+            ->assertSee('class="rail-item__img" src="'.$photo->url.'"', false)
+            ->assertSee('Café em grãos');
     }
 
     public function test_assistant_rename_saves_trade_name_and_matching_banner(): void
