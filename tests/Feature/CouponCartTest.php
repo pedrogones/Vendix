@@ -63,7 +63,9 @@ class CouponCartTest extends TestCase
         ]);
 
         $this->get(route('vitrine.coupons'))->assertOk()->assertSee('OFF5')->assertSee('Cinco reais');
-        $this->get(route('vitrine.preview'))->assertOk()->assertSee('Vai de quê hoje?')->assertSee('Conta');
+        $this->get(route('vitrine.preview'))->assertOk()
+            ->assertSee('href="'.route('vitrine.coupons').'"', false)
+            ->assertSee('href="'.route('portal.account').'"', false);
     }
 
     public function test_inactive_coupon_is_rejected(): void

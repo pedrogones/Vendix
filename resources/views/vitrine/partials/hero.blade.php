@@ -3,15 +3,18 @@
         <h1 class="sr-only">{{ $company['name'] }}</h1>
         <div class="banners__track" id="banners-track">
             @foreach ($banners as $banner)
-                <a class="banner" href="{{ $banner->href() }}">
-                    <img src="{{ $banner->imageUrl() }}" alt="{{ $banner->title || $banner->subtitle ? '' : 'Campanha '.$loop->iteration.' de '.$company['name'] }}"
-                        @if ($loop->first) fetchpriority="high" @else loading="lazy" @endif decoding="async">
+                <a @class(['banner', 'banner--with-copy' => $banner->title || $banner->subtitle]) href="{{ $banner->href() }}">
                     @if ($banner->title || $banner->subtitle)
                         <div class="banner__caption">
                             @if ($banner->title)<strong>{{ $banner->title }}</strong>@endif
                             @if ($banner->subtitle)<p>{{ $banner->subtitle }}</p>@endif
+                            <span class="banner__link">Ver campanha <x-storefront-icon name="arrow" /></span>
                         </div>
                     @endif
+                    <div class="banner__media">
+                        <img src="{{ $banner->imageUrl() }}" alt="{{ $banner->title || $banner->subtitle ? '' : 'Campanha '.$loop->iteration.' de '.$company['name'] }}"
+                            @if ($loop->first) fetchpriority="high" @else loading="lazy" @endif decoding="async">
+                    </div>
                 </a>
             @endforeach
         </div>
@@ -31,8 +34,8 @@
                 <p class="hero__lead">{{ $theme['description'] }}</p>
             @endif
             <div class="hero__actions">
-                <a href="#catalogo" class="btn btn--accent">Ver catálogo <x-storefront-icon name="arrow" /></a>
-                <button type="button" class="btn btn--ghost" id="hero-chat">Pedir no chat</button>
+                <a href="#catalogo" class="btn btn--primary">Ver catálogo <x-storefront-icon name="arrow" /></a>
+                <button type="button" class="btn btn--ghost" id="hero-chat"><x-storefront-icon name="chat" /> Pedir no chat</button>
             </div>
         </div>
         @if ($featuredProduct)

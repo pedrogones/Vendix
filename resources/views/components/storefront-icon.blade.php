@@ -5,11 +5,8 @@
         @case('search') <circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/> @break
         @case('bag') <path d="M5 8h14l1 13H4L5 8Zm4 1V6a3 3 0 0 1 6 0v3"/> @break
         @case('chat') <path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l1.6-4.2A8.5 8.5 0 1 1 21 11.5Z"/><path d="M9 12h7"/> @break
-        @case('grid') <rect x="4" y="4" width="6" height="6" rx="1.2"/><rect x="14" y="4" width="6" height="6" rx="1.2"/><rect x="4" y="14" width="6" height="6" rx="1.2"/><rect x="14" y="14" width="6" height="6" rx="1.2"/> @break
-        @case('box') <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3ZM4 7.5l8 4.5 8-4.5M12 12v9M8 5.3l8 4.5"/> @break
         @case('ticket') <path d="M21 8.5V6H3v2.5a3.5 3.5 0 0 1 0 7V18h18v-2.5a3.5 3.5 0 0 1 0-7ZM14 6v2m0 3v2m0 3v2"/> @break
         @case('receipt') <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Zm3 5h6m-6 4h6"/> @break
-        @case('tag') <path d="M13 4h7v7l-9 9-7-7 9-9Z"/><circle cx="16" cy="8" r=".8"/> @break
         @case('user') <circle cx="12" cy="8" r="3.5"/><path d="M5 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2H5Z"/> @break
         @case('home') <path d="m3 11 9-8 9 8M5 10v10h5v-5h4v5h5V10"/> @break
         @case('previous') <path d="m14 6-6 6 6 6"/> @break

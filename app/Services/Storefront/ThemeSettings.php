@@ -12,7 +12,7 @@ class ThemeSettings
         'primary' => '#2F5D50',
         'accent' => '#D4A017',
         'background' => '#F3F1EC',
-        'typeface' => 'editorial',
+        'typeface' => 'modern',
         'density' => 'standard',
         'headline' => null,
         'description' => 'Pedidos pelo chat · retirada ou entrega. Confira as ofertas e peça sem cadastro.',
@@ -21,7 +21,7 @@ class ThemeSettings
 
     public const TYPEFACES = [
         'editorial' => 'Editorial · Fraunces',
-        'modern' => 'Moderna · DM Sans',
+        'modern' => 'Moderna · Geist',
         'classic' => 'Clássica · Georgia',
     ];
 

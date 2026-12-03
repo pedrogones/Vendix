@@ -3,12 +3,6 @@
     $outOfStock = (int) $product->stock === 0;
     $hasImage = filled($product->image?->url);
     $imageUrl = $hasImage ? $product->image->url : null;
-    $initials = \Illuminate\Support\Str::of($product->name)
-        ->explode(' ')
-        ->filter()
-        ->take(2)
-        ->map(fn ($part) => \Illuminate\Support\Str::upper(\Illuminate\Support\Str::substr($part, 0, 1)))
-        ->implode('');
     $discount = null;
 
     if ($hasPromotion && (float) $product->price > 0) {
@@ -42,7 +36,7 @@
                 decoding="async"
             />
         @else
-            <span class="img-fallback" aria-hidden="true">{{ $initials !== '' ? $initials : '?' }}</span>
+            <span class="img-fallback">Foto indisponível</span>
         @endif
 
         @if ($hasPromotion && $discount !== null)
@@ -65,16 +59,19 @@
             {{ $product->name }}
         </{{ $offerStrip ? 'p' : 'h3' }}>
 
-        @if ($hasPromotion)
-            <p class="price-old">de R$ {{ number_format((float) $product->price, 2, ',', '.') }}</p>
-            <p class="price-now">R$ {{ number_format((float) $product->promotional_price, 2, ',', '.') }}</p>
-        @else
-            <p class="price-now">R$ {{ number_format((float) $product->price, 2, ',', '.') }}</p>
-        @endif
+        <div class="product__pricing">
+            <div>
+                @if ($hasPromotion)
+                    <p class="price-old">R$ {{ number_format((float) $product->price, 2, ',', '.') }}</p>
+                @endif
+                <p class="price-now">R$ {{ number_format((float) ($hasPromotion ? $product->promotional_price : $product->price), 2, ',', '.') }}</p>
+            </div>
+            @if (! $heroFeature && ! $outOfStock)
+                <span class="product__ask"><span class="sr-only">Ver produto</span><x-storefront-icon name="plus" /></span>
+            @endif
+        </div>
 
-        @if (! $offerStrip && ! $outOfStock)
-            <span class="product__ask">Adicionar <x-storefront-icon name="plus" /></span>
-        @elseif ($heroFeature)
+        @if ($heroFeature)
             <span class="hero__product-link">Ver produto <x-storefront-icon name="arrow" /></span>
         @endif
     </div>

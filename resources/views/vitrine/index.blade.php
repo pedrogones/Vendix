@@ -10,7 +10,10 @@
     <link rel="icon" href="{{ $faviconUrl }}" type="image/png" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400..800&family=Fraunces:opsz,wght@9..144,650..800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..800&display=swap" rel="stylesheet">
+    @if ($theme['typeface'] === 'editorial')
+        <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,650..800&display=swap" rel="stylesheet">
+    @endif
     <link rel="stylesheet" href="{{ asset('css/vitrine.css') }}?v={{ @filemtime(public_path('css/vitrine.css')) }}">
     <style>
         :root {
@@ -30,6 +33,14 @@
                 <img src="{{ $logoUrl }}" alt="" />
                 <span>{{ $company['name'] }}</span>
             </a>
+            <nav class="topbar__nav" aria-label="Atalhos da loja">
+                <a href="#catalogo">Catálogo</a>
+                @if ($promotionalProducts->isNotEmpty())
+                    <a href="#ofertas">Ofertas</a>
+                @endif
+                <a href="{{ route('vitrine.coupons') }}">Cupons</a>
+                <a href="{{ route('order-status.show') }}">Pedidos</a>
+            </nav>
             <label class="search">
                 <span class="sr-only">Buscar produtos</span>
                 <x-storefront-icon name="search" />
@@ -53,34 +64,25 @@
 
         <section class="wrap browse" aria-labelledby="browse-title">
             <div class="browse__head">
-                <h2 id="browse-title">Vai de quê hoje?</h2>
-                <div class="browse__links">
-                    @if ($promotionalProducts->isNotEmpty())
-                        <a href="#ofertas"><x-storefront-icon name="tag" /> Ofertas</a>
-                    @endif
-                    <a href="{{ route('vitrine.coupons') }}"><x-storefront-icon name="ticket" /> Cupons</a>
-                    <a href="{{ route('order-status.show') }}"><x-storefront-icon name="receipt" /> Pedidos</a>
-                </div>
+                <h2 id="browse-title">Categorias</h2>
+                @if ($promotionalProducts->isNotEmpty())
+                    <a class="storefront-link browse__offers" href="#ofertas">Ver ofertas <x-storefront-icon name="arrow" /></a>
+                @endif
             </div>
             <div class="rail-wrap">
                 <button type="button" class="rail-nav" id="rail-prev" aria-label="Categorias anteriores" aria-controls="category-chips-container" hidden><x-storefront-icon name="previous" /></button>
                 <div class="rail" id="category-chips-container" role="group" aria-label="Filtrar produtos por categoria">
                     <button type="button" class="rail-item" data-category-chip="all" aria-pressed="true" aria-controls="products-grid">
-                        <span class="rail-item__mark"><x-storefront-icon name="grid" /></span>
-                        <span>Todos os produtos</span>
+                        <span>Todos</span>
                     </button>
                     @foreach ($categories as $category)
                         @php
                             $categoryPhoto = $category->imageUrl() ?: $categoryPhotos->get($category->id);
                         @endphp
                         <button type="button" class="rail-item" data-category-chip="item" data-category-id="{{ $category->id }}" aria-pressed="false" aria-controls="products-grid">
-                            <span class="rail-item__mark">
-                                @if ($categoryPhoto)
-                                    <img class="rail-item__img" src="{{ $categoryPhoto }}" alt="" loading="lazy" decoding="async">
-                                @else
-                                    <x-storefront-icon name="box" />
-                                @endif
-                            </span>
+                            @if ($categoryPhoto)
+                                <img class="rail-item__img" src="{{ $categoryPhoto }}" alt="" loading="lazy" decoding="async" width="34" height="34">
+                            @endif
                             <span>{{ $category->name }}</span>
                         </button>
                     @endforeach

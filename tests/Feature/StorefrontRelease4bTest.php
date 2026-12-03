@@ -66,7 +66,7 @@ class StorefrontRelease4bTest extends TestCase
 
         $html = $this->get(route('vitrine.preview'))->assertOk()->getContent();
         $this->assertStringContainsString('Piloto Roxo', $html);
-        $this->assertStringContainsString('Vai de quê hoje?', $html);
+        $this->assertStringContainsString('Categorias', $html);
         $this->assertStringContainsString('Cupons', $html);
         $this->assertStringContainsString('11911112222', $html);
         $this->assertStringNotContainsString('nao informado', $html);
