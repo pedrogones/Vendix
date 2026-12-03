@@ -22,9 +22,9 @@ class SalesActivityService
             ->when($end, fn (Builder $query) => $query->where($column, '<', $this->dayStart($end->addDay())));
     }
 
-    public function confirmedSales(?CarbonImmutable $start = null, ?CarbonImmutable $end = null): Builder
+    public function confirmedSales(?CarbonImmutable $start = null, ?CarbonImmutable $end = null, ?string $connection = null): Builder
     {
-        return $this->inPeriod(Sale::query()->whereNotNull('confirmed_at'), 'confirmed_at', $start, $end);
+        return $this->inPeriod(Sale::on($connection)->whereNotNull('confirmed_at'), 'confirmed_at', $start, $end);
     }
 
     public function salesTotals(Builder $sales): array
@@ -36,10 +36,10 @@ class SalesActivityService
         return ['count' => $count, 'total' => $total, 'ticket' => $count > 0 ? $total / $count : 0.0];
     }
 
-    public function payments(?CarbonImmutable $start = null, ?CarbonImmutable $end = null): Builder
+    public function payments(?CarbonImmutable $start = null, ?CarbonImmutable $end = null, ?string $connection = null): Builder
     {
         // O lançamento de importação foi datado no dia da migração, sem registrar o dia do recebimento.
-        $query = SalePayment::query()->where(fn (Builder $query) => $query
+        $query = SalePayment::on($connection)->where(fn (Builder $query) => $query
             ->whereNull('notes')->orWhere('notes', '!=', SalePayment::LEGACY_IMPORT_NOTE));
 
         return $this->inPeriod($query, 'created_at', $start, $end);

@@ -2,10 +2,13 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Central\Pages\CentralDashboard;
+use App\Filament\Central\Resources\CentralAdminResource;
 use App\Filament\Central\Resources\PlatformPlanResource;
 use App\Filament\Central\Resources\StoreResource;
 use App\Http\Middleware\RequireCentral;
 use Filament\Http\Middleware\Authenticate;
+use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Panel;
@@ -31,9 +34,10 @@ class CentralPanelProvider extends PanelProvider
             ->colors(['primary' => Color::hex('#2F5D50')])
             ->authGuard('central')
             ->login()
-            ->resources([StoreResource::class, PlatformPlanResource::class])
+            ->pages([CentralDashboard::class])
+            ->resources([StoreResource::class, PlatformPlanResource::class, CentralAdminResource::class])
             ->middleware(['web', DisableBladeIconComponents::class, DispatchServingFilamentEvent::class])
             ->middleware([RequireCentral::class], isPersistent: true)
-            ->authMiddleware([Authenticate::class], isPersistent: true);
+            ->authMiddleware([Authenticate::class, AuthenticateSession::class], isPersistent: true);
     }
 }
