@@ -31,7 +31,11 @@ class StorefrontCartController extends Controller
             return response()->json(['ok' => false, 'reply' => $check['message'], ...$this->payload($cart, $sessionId)], 422);
         }
 
-        $data = $cart->addItem($sessionId, $product, $quantity, []);
+        try {
+            $data = $cart->addItem($sessionId, $product, $quantity, []);
+        } catch (DomainException $exception) {
+            return response()->json(['ok' => false, 'reply' => $exception->getMessage(), ...$this->payload($cart, $sessionId)], 422);
+        }
 
         return response()->json(['ok' => true, ...$this->format($data)]);
     }

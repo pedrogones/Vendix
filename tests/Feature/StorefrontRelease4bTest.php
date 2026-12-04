@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\VitrineController;
 use App\Models\Archive;
 use App\Models\Category;
 use App\Models\PlatformPlan;
@@ -10,9 +11,12 @@ use App\Models\StorefrontBanner;
 use App\Models\User;
 use App\Services\Cart\CartService;
 use App\Services\Products\ProductWriteService;
+use App\Services\Storefront\GeminiThemeAssistant;
 use App\Services\Storefront\StoreSettingsService;
+use App\Services\Storefront\ThemeSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Permission;
@@ -98,7 +102,38 @@ class StorefrontRelease4bTest extends TestCase
         $this->get(route('vitrine.preview'))->assertOk()
             ->assertSeeInOrder(['Campanha Roxo', 'Campanha secundária'])
             ->assertSee('Próxima campanha')
+            ->assertSee('Pausar carrossel')
+            ->assertSee('1 / 2')
             ->assertDontSee('hero--fallback');
+
+        $theme = ThemeSettings::validated(['banner_background' => '#f5c400']);
+        $html = app(VitrineController::class)->index()->with('theme', $theme)->render();
+        $this->assertStringContainsString('--banner-background: #F5C400;', $html);
+        $this->assertStringContainsString('--banner-foreground: #000000;', $html);
+        $this->assertSame('#FFFFFF', ThemeSettings::bannerTextColor('#242424'));
+    }
+
+    public function test_theme_assistant_accepts_a_banner_color_without_changing_the_page_palette(): void
+    {
+        config([
+            'services.storefront_theme.api_key' => 'theme-test-key',
+            'services.storefront_theme.model' => 'gemini-theme-test',
+        ]);
+        Http::fake([
+            'https://generativelanguage.googleapis.com/*' => Http::response([
+                'candidates' => [['content' => ['parts' => [['text' => json_encode([
+                    'message' => 'Coloquei amarelo na faixa de texto dos banners.',
+                    'changes' => ['banner_background' => '#f5c400'],
+                ], JSON_THROW_ON_ERROR)]]]]],
+            ]),
+        ]);
+
+        $current = ThemeSettings::DEFAULTS;
+        unset($current['banner_background']);
+        $answer = app(GeminiThemeAssistant::class)->suggest('Deixe amarela a faixa lateral do banner.', $current, []);
+
+        $this->assertSame(['banner_background' => '#F5C400'], array_diff_assoc($answer['theme'], ThemeSettings::DEFAULTS));
+        Http::assertSent(fn ($request): bool => in_array('banner_background', $request['generationConfig']['responseFormat']['text']['schema']['properties']['changes']['required'], true));
     }
 
     public function test_category_without_a_cover_uses_a_photo_from_its_visible_catalog(): void
@@ -143,9 +178,11 @@ class StorefrontRelease4bTest extends TestCase
 
     public function test_cart_add_uses_same_session_cart(): void
     {
+        config(['app.company' => ['name' => 'Loja de teste', 'phone' => '(55) 99111-2222']]);
         $product = app(ProductWriteService::class)->save([
             'name' => 'Produto Roxo',
             'slug' => (string) Str::uuid(),
+            'description' => 'Produto com detalhes para a vitrine.',
             'price' => 19.5,
             'stock' => 7,
             'is_active' => true,
@@ -153,8 +190,15 @@ class StorefrontRelease4bTest extends TestCase
 
         $direct = app(CartService::class)->addItem('4b-cart', $product, 2, []);
         $this->assertSame(2, $direct['total_items']);
-        $this->get(route('vitrine.preview'))->assertOk();
-        $this->postJson(route('storefront.cart.add'), ['product_id' => $product->id, 'quantity' => 1])->assertOk()->assertJsonPath('ok', true);
+        $this->get(route('vitrine.preview'))->assertOk()
+            ->assertSee('data-cart-quick-add', false)
+            ->assertSee('data-product-details', false)
+            ->assertSee('data-product-description="Produto com detalhes para a vitrine."', false)
+            ->assertSee('data-whatsapp-url="https://wa.me/5555991112222"', false);
+        $this->postJson(route('storefront.cart.add'), ['product_id' => $product->id, 'quantity' => 1])->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('items.0.quantity', 1)
+            ->assertJsonPath('items.0.line_total', 19.5);
         $this->assertInstanceOf(Product::class, $product);
     }
 }

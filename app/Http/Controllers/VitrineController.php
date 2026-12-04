@@ -9,6 +9,7 @@ use App\Services\Storefront\StorefrontThemeService;
 use App\Services\Storefront\StoreSettingsService;
 use App\Services\Storefront\ThemeSettings;
 use App\Services\StorefrontAgent\StorePublicProfile;
+use App\Support\BrMasks;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -66,7 +67,7 @@ class VitrineController extends Controller
             ->mapWithKeys(fn (Product $product): array => [$product->category_id => $product->image->url]);
 
         $promotionalProducts = Product::query()
-            ->with('image')
+            ->with(['image', 'category'])
             ->where('is_active', true)
             ->onPromotion()
             ->orderByDesc('created_at')
@@ -94,6 +95,12 @@ class VitrineController extends Controller
         $setting = tenancy()->initialized ? $this->settings->current() : null;
         $company = $this->profile->toArray();
         $heroColor = $setting?->hero_fallback ?: $theme['primary'];
+        $phone = BrMasks::digits($company['phone']);
+        $whatsappNumber = match (strlen($phone)) {
+            10, 11 => '55'.$phone,
+            12, 13 => str_starts_with($phone, '55') ? $phone : null,
+            default => null,
+        };
 
         return [
             'banners' => $this->settings->activeBanners(),
@@ -109,6 +116,7 @@ class VitrineController extends Controller
             'setting' => $setting,
             'theme' => $theme,
             'preview' => $preview,
+            'whatsappUrl' => $whatsappNumber ? 'https://wa.me/'.$whatsappNumber : null,
         ];
     }
 }

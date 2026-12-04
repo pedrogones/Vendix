@@ -191,6 +191,14 @@
     height: 2.5rem;
 }
 
+.storefront-editor__banner-color button {
+    margin-top: 0.35rem;
+    color: var(--editor-accent);
+    font-size: 0.8rem;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
 .storefront-editor :is(input, select, summary, .storefront-editor__fields textarea, .storefront-editor__tabs button, .storefront-editor__switch button):focus-visible {
     outline: 2px solid var(--editor-accent);
     outline-offset: 2px;

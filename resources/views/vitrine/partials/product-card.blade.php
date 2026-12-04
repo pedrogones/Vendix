@@ -1,6 +1,6 @@
 @php
     $hasPromotion = app(\App\Services\Products\ProductPricingService::class)->isPromotion($product);
-    $outOfStock = (int) $product->stock === 0;
+    $outOfStock = (int) $product->stock <= 0;
     $hasImage = filled($product->image?->url);
     $imageUrl = $hasImage ? $product->image->url : null;
     $discount = null;
@@ -12,21 +12,26 @@
     $filterable = $filterable ?? false;
     $offerStrip = $offerStrip ?? false;
     $heroFeature = $heroFeature ?? false;
+    $categoryName = $product->category?->name;
 @endphp
 
-<button
-    type="button"
+<article
     @if($filterable)
         data-product-card="1"
         data-category-id="{{ (int) ($product->category_id ?? 0) }}"
-        data-search="{{ $product->name.' '.($product->category?->name ?? '') }}"
+        data-search="{{ $product->name.' '.$categoryName }}"
     @endif
     data-product-id="{{ $product->id }}"
     data-product-name="{{ $product->name }}"
-    data-product-price="{{ $hasPromotion ? number_format((float) $product->promotional_price, 2, ',', '.') : number_format((float) $product->price, 2, ',', '.') }}"
+    data-product-price="{{ $hasPromotion ? $product->promotional_price : $product->price }}"
+    data-product-original-price="{{ $hasPromotion ? $product->price : '' }}"
     data-product-image="{{ $imageUrl }}"
+    data-product-description="{{ $product->description }}"
+    data-product-category="{{ $categoryName }}"
+    data-product-available="{{ $outOfStock ? 'false' : 'true' }}"
     @class(['offer-card' => $offerStrip, 'product' => ! $offerStrip, 'offer-card--hero' => $heroFeature])
 >
+    <button type="button" class="product__details" data-product-details aria-haspopup="dialog" aria-label="Ver detalhes de {{ $product->name }}"></button>
     <div class="{{ $offerStrip ? 'offer-card__img' : 'product__img' }}">
         @if ($hasImage)
             <img
@@ -51,8 +56,8 @@
     </div>
 
     <div class="{{ $offerStrip ? 'offer-card__body' : 'product__body' }}">
-        @if (! $offerStrip && $product->category)
-            <p class="product__cat">{{ $product->category->name }}</p>
+        @if (! $offerStrip && $categoryName)
+            <p class="product__cat">{{ $categoryName }}</p>
         @endif
 
         <{{ $offerStrip ? 'p' : 'h3' }} class="{{ $offerStrip ? 'offer-card__name' : 'product__name' }}">
@@ -67,7 +72,9 @@
                 <p class="price-now">R$ {{ number_format((float) ($hasPromotion ? $product->promotional_price : $product->price), 2, ',', '.') }}</p>
             </div>
             @if (! $heroFeature && ! $outOfStock)
-                <span class="product__ask"><span class="sr-only">Ver produto</span><x-storefront-icon name="plus" /></span>
+                <button type="button" class="product__ask" data-cart-quick-add aria-label="Adicionar {{ $product->name }} à sacola" title="Adicionar à sacola">
+                    <x-storefront-icon name="cart-add" />
+                </button>
             @endif
         </div>
 
@@ -75,4 +82,4 @@
             <span class="hero__product-link">Ver produto <x-storefront-icon name="arrow" /></span>
         @endif
     </div>
-</button>
+</article>

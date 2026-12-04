@@ -107,6 +107,16 @@
                         <input type="color" wire:model="theme.{{ $key }}" aria-label="{{ $label }}">
                     </label>
                 @endforeach
+                <div class="storefront-editor__banner-color" x-data>
+                    <label>
+                        Fundo da faixa do banner
+                        <input type="color" value="#151D24"
+                            x-bind:value="$wire.theme.banner_background || '#151D24'"
+                            x-on:input="$wire.$set('theme.banner_background', $event.target.value, false)">
+                    </label>
+                    <button type="button" x-cloak x-show="$wire.theme.banner_background"
+                        x-on:click="$wire.$set('theme.banner_background', null, false)">Usar cor do tema</button>
+                </div>
                 <label>
                     Tipografia
                     <select wire:model="theme.typeface">

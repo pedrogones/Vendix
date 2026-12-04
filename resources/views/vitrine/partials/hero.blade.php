@@ -1,6 +1,17 @@
 @if ($banners->isNotEmpty())
     <section class="banners wrap" id="top" aria-label="Campanhas da loja">
         <h1 class="sr-only">{{ $company['name'] }}</h1>
+        @if ($banners->count() > 1 && ! $preview)
+            <div class="banners__controls" id="banners-controls" hidden>
+                <button type="button" class="icon-btn" id="banners-rotation" aria-controls="banners-track" aria-label="Pausar carrossel">
+                    <x-storefront-icon name="pause" data-banner-pause />
+                    <x-storefront-icon name="play" data-banner-play hidden />
+                </button>
+                <button type="button" class="icon-btn" data-banner-step="-1" aria-controls="banners-track" aria-label="Campanha anterior"><x-storefront-icon name="previous" /></button>
+                <span id="banners-position" aria-live="off">1 / {{ $banners->count() }}</span>
+                <button type="button" class="icon-btn" data-banner-step="1" aria-controls="banners-track" aria-label="Próxima campanha"><x-storefront-icon name="next" /></button>
+            </div>
+        @endif
         <div class="banners__track" id="banners-track">
             @foreach ($banners as $banner)
                 <a @class(['banner', 'banner--with-copy' => $banner->title || $banner->subtitle]) href="{{ $banner->href() }}">
@@ -18,13 +29,6 @@
                 </a>
             @endforeach
         </div>
-        @if ($banners->count() > 1 && ! $preview)
-            <div class="banners__controls" id="banners-controls" hidden>
-                <button type="button" class="icon-btn" data-banner-step="-1" aria-controls="banners-track" aria-label="Campanha anterior"><x-storefront-icon name="previous" /></button>
-                <span id="banners-position" aria-live="polite">1 / {{ $banners->count() }}</span>
-                <button type="button" class="icon-btn" data-banner-step="1" aria-controls="banners-track" aria-label="Próxima campanha"><x-storefront-icon name="next" /></button>
-            </div>
-        @endif
     </section>
 @else
     <header class="hero hero--fallback wrap{{ $featuredProduct ? ' hero--with-product' : '' }}" id="top">
