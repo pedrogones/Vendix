@@ -199,8 +199,11 @@ class ProductResource extends BaseAclResource
                 Section::make('Produto')
                     ->columns(2)
                     ->components([
-                        ImageEntry::make('image.url')
+                        ImageEntry::make('product_photo')
                             ->label('Imagem')
+                            ->state(fn (Product $record): ?string => $record->image?->path)
+                            ->disk(fn (Product $record): ?string => $record->image?->disk)
+                            ->visibility('public')
                             ->height(120)
                             ->circular(false)
                             ->columnSpanFull(),
@@ -276,8 +279,10 @@ class ProductResource extends BaseAclResource
             ->recordTitleAttribute('name')
             ->columns([
 
-                ImageColumn::make('image.url')
+                ImageColumn::make('image.path')
                     ->label('')
+                    ->disk(fn (Product $record): ?string => $record->image?->disk)
+                    ->visibility('public')
                     ->size(40),
 
                 TextColumn::make('name')

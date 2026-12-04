@@ -41,8 +41,11 @@ class ProductConsultResource extends BaseAclResource
                 Section::make('Produto')
                     ->columns(2)
                     ->components([
-                        ImageEntry::make('image.url')
+                        ImageEntry::make('product_photo')
                             ->label('Imagem')
+                            ->state(fn (Product $record): ?string => $record->image?->path)
+                            ->disk(fn (Product $record): ?string => $record->image?->disk)
+                            ->visibility('public')
                             ->height(110)
                             ->columnSpanFull(),
                         TextEntry::make('name')
@@ -98,6 +101,9 @@ class ProductConsultResource extends BaseAclResource
             ->columns([
                 ImageColumn::make('image.url')
                     ->label('')
+                    ->state(fn (Product $record): ?string => $record->image?->path)
+                    ->disk(fn (Product $record): ?string => $record->image?->disk)
+                    ->visibility('public')
                     ->size(36)
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('barcode')
