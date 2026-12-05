@@ -34,6 +34,10 @@ Route::middleware(RequireStore::class)->group(function (): void {
     Route::post('/vitrine/carrinho/itens', [StorefrontCartController::class, 'add'])
         ->middleware('throttle:chatbot')
         ->name('storefront.cart.add');
+    Route::delete('/vitrine/carrinho/itens/{productId}', [StorefrontCartController::class, 'remove'])
+        ->whereNumber('productId')
+        ->middleware('throttle:chatbot')
+        ->name('storefront.cart.remove');
     Route::post('/vitrine/carrinho/cupom', [StorefrontCartController::class, 'applyCoupon'])
         ->middleware('throttle:chatbot')
         ->name('storefront.cart.coupon');

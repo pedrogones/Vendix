@@ -184,6 +184,9 @@
             <button type="button" id="cart-close" class="icon-btn" aria-label="Fechar sacola"><x-storefront-icon name="close" /></button>
         </header>
         <div class="cart-drawer__body" id="cart-items"><p class="cart-empty">Sua sacola está vazia.</p></div>
+        <template id="cart-remove-template" data-remove-url="{{ route('storefront.cart.remove', ['productId' => '__product__'], absolute: false) }}">
+            <button type="button" class="cart-line__remove" data-cart-remove><x-storefront-icon name="trash" /> Remover</button>
+        </template>
         <div class="cart-foot" id="cart-foot" hidden>
             <form id="cart-coupon-form" class="cart-coupon">
                 <label class="sr-only" for="cart-coupon-code">Cupom</label>
@@ -254,7 +257,7 @@
         <div id="chatbot-loader" class="chat-loader">Consultando resposta...</div>
         <form id="chatbot-form" class="chat-panel__form">
             <label for="chatbot-input" class="sr-only">Mensagem</label>
-            <input id="chatbot-input" type="text" maxlength="500" placeholder="Ex.: quero 2 arroz" />
+            <input id="chatbot-input" type="text" maxlength="500" enterkeyhint="send" placeholder="Ex.: quero 2 arroz" />
             <button type="submit">Enviar</button>
         </form>
     </section>

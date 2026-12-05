@@ -21,6 +21,7 @@
         @case('phone') <path d="M7 4h3l1 5-2 1a13 13 0 0 0 5 5l1-2 5 1v3a3 3 0 0 1-3 3C10 20 4 14 4 7a3 3 0 0 1 3-3Z"/> @break
         @case('truck') <path d="M3 5h11v12H3zM14 9h4l3 4v4h-7"/><circle cx="7" cy="18" r="2" fill="white"/><circle cx="17" cy="18" r="2" fill="white"/> @break
         @case('close') <path d="m6 6 12 12M6 18 18 6"/> @break
+        @case('trash') <path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/> @break
         @case('minus') <path d="M5 12h14"/> @break
         @case('plus') <path d="M5 12h14M12 5v14"/> @break
     @endswitch

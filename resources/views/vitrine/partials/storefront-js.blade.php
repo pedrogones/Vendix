@@ -198,14 +198,54 @@ document.addEventListener('DOMContentLoaded', function () {
     const messages = document.getElementById('chatbot-messages');
     const loader = document.getElementById('chatbot-loader');
     const chatToggle = document.getElementById('chatbot-toggle');
+    const chatClose = document.getElementById('chatbot-minimize');
+    const mobileChat = window.matchMedia('(max-width: 760px), (hover: none) and (pointer: coarse)');
+    const visualViewport = window.visualViewport;
     let chatIsOpen = false;
+    let chatViewportFrame = null;
+
+    function updateChatViewport() {
+        if (!chatIsOpen || !mobileChat.matches) return;
+
+        const layoutHeight = document.documentElement.clientHeight;
+        const visibleHeight = visualViewport?.height ?? layoutHeight;
+        const viewportLoss = Math.max(0, layoutHeight - visibleHeight);
+        const overlay = Math.max(0, viewportLoss - (visualViewport?.offsetTop ?? 0));
+        const atLatestMessage = messages.scrollHeight - messages.clientHeight - messages.scrollTop < 32;
+
+        panel.style.setProperty('--chat-viewport-height', visibleHeight + 'px');
+        panel.style.setProperty('--chat-viewport-bottom', overlay + 'px');
+        panel.style.setProperty('--chat-viewport-loss', viewportLoss + 'px');
+        panel.classList.toggle('is-composing', !visualViewport && document.activeElement === input);
+        if (atLatestMessage) messages.scrollTop = messages.scrollHeight;
+    }
+
+    function scheduleChatViewportUpdate() {
+        if (chatViewportFrame !== null) return;
+        chatViewportFrame = requestAnimationFrame(function () {
+            chatViewportFrame = null;
+            updateChatViewport();
+        });
+    }
+
     const toggleChat = function (openState, prefill) {
         chatIsOpen = openState;
         panel.classList.toggle('is-open', chatIsOpen);
         chatToggle.setAttribute('aria-expanded', String(chatIsOpen));
-        if (chatIsOpen && typeof prefill === 'string' && prefill !== '') input.value = prefill;
-        if (chatIsOpen) input.focus();
+        if (chatIsOpen) {
+            if (prefill) input.value = prefill;
+            (mobileChat.matches ? chatClose : input).focus({ preventScroll: true });
+            updateChatViewport();
+        } else {
+            input.blur();
+            chatToggle.focus({ preventScroll: true });
+        }
     };
+    window.addEventListener('resize', scheduleChatViewportUpdate);
+    visualViewport?.addEventListener('resize', scheduleChatViewportUpdate);
+    visualViewport?.addEventListener('scroll', scheduleChatViewportUpdate);
+    input.addEventListener('focus', updateChatViewport);
+    input.addEventListener('blur', scheduleChatViewportUpdate);
     function bindOpen(id) {
         const el = document.getElementById(id);
         if (el) el.addEventListener('click', function (event) {
@@ -214,7 +254,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
     bindOpen('chatbot-toggle'); bindOpen('hero-chat'); bindOpen('path-chat'); bindOpen('footer-chat');
-    document.getElementById('chatbot-minimize').addEventListener('click', function () { toggleChat(false); });
+    chatClose.addEventListener('click', function () { toggleChat(false); });
 
     const appendMessage = function (role, text) {
         const bubble = document.createElement('div');
@@ -250,6 +290,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const cartToggle = document.getElementById('topbar-cart');
     const cartClose = document.getElementById('cart-close');
     const cartItems = document.getElementById('cart-items');
+    const cartRemoveTemplate = document.getElementById('cart-remove-template');
     const cartCount = document.getElementById('cart-count');
     const cartFoot = document.getElementById('cart-foot');
     const cartSubtotal = document.getElementById('cart-subtotal');
@@ -312,7 +353,10 @@ document.addEventListener('DOMContentLoaded', function () {
             total.textContent = money(item.line_total);
             const unit = document.createElement('small');
             unit.textContent = money(item.unit_price) + ' por unidade';
-            row.append(name, total, unit);
+            const remove = cartRemoveTemplate.content.firstElementChild.cloneNode(true);
+            remove.dataset.productId = item.product_id;
+            remove.setAttribute('aria-label', 'Remover ' + item.name + ' da sacola');
+            row.append(name, total, unit, remove);
             return row;
         }));
 
@@ -326,15 +370,15 @@ document.addEventListener('DOMContentLoaded', function () {
         if (cartWhatsApp) cartWhatsApp.href = whatsappOrderUrl(payload);
     }
 
-    function requestCart(url, data = null, failureMessage = 'Não foi possível atualizar a sacola. Tente novamente.') {
-        if (data) pendingCartWrites += 1;
+    function requestCart(url, { method = 'GET', data, failureMessage = 'Não foi possível atualizar a sacola. Tente novamente.' } = {}) {
+        const changesCart = method !== 'GET';
+        if (changesCart) pendingCartWrites += 1;
         const operation = cartQueue.then(async function () {
             const headers = { 'Accept': 'application/json' };
-            const options = { headers };
+            const options = { method, headers };
+            if (changesCart) headers['X-CSRF-TOKEN'] = csrfToken || '';
             if (data) {
                 headers['Content-Type'] = 'application/json';
-                headers['X-CSRF-TOKEN'] = csrfToken || '';
-                options.method = 'POST';
                 options.body = JSON.stringify(data);
             }
 
@@ -352,7 +396,7 @@ document.addEventListener('DOMContentLoaded', function () {
             }
             return payload;
         }).finally(function () {
-            if (data) pendingCartWrites -= 1;
+            if (changesCart) pendingCartWrites -= 1;
         });
         cartQueue = operation.catch(() => {});
         return operation;
@@ -364,9 +408,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function addToCart(product, quantity) {
         return requestCart(@json(route('storefront.cart.add')), {
-            product_id: Number(product.dataset.productId),
-            quantity,
-        }, 'Não foi possível adicionar o produto. Tente novamente.');
+            method: 'POST',
+            data: { product_id: Number(product.dataset.productId), quantity },
+            failureMessage: 'Não foi possível adicionar o produto. Tente novamente.',
+        });
     }
 
     function openCart() {
@@ -398,6 +443,30 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const couponForm = document.getElementById('cart-coupon-form');
     const couponMessage = document.getElementById('cart-coupon-msg');
+    cartItems.addEventListener('click', async function (event) {
+        const button = event.target.closest('[data-cart-remove]');
+        if (!button || button.disabled) return;
+
+        const index = Array.from(cartItems.querySelectorAll('[data-cart-remove]')).indexOf(button);
+        const hadFocus = document.activeElement === button;
+        button.disabled = true;
+        try {
+            await requestCart(cartRemoveTemplate.dataset.removeUrl.replace('__product__', button.dataset.productId), {
+                method: 'DELETE',
+                failureMessage: 'Não foi possível remover o item. Tente novamente.',
+            });
+            couponMessage.textContent = '';
+            showCartFeedback('Item removido da sacola.');
+        } catch (error) {
+            showCartFeedback(error.message);
+        } finally {
+            button.disabled = false;
+            if (hadFocus && cartDrawer.classList.contains('is-open') && document.activeElement === document.body) {
+                const remaining = cartItems.querySelectorAll('[data-cart-remove]');
+                (remaining[Math.min(index, remaining.length - 1)] ?? cartClose).focus({ preventScroll: true });
+            }
+        }
+    });
     couponForm.addEventListener('submit', async function (event) {
         event.preventDefault();
         const code = document.getElementById('cart-coupon-code').value.trim();
@@ -405,7 +474,9 @@ document.addEventListener('DOMContentLoaded', function () {
         const button = couponForm.querySelector('button[type="submit"]');
         button.disabled = true;
         try {
-            await requestCart(@json(route('storefront.cart.coupon')), { code }, 'Não foi possível aplicar o cupom.');
+            await requestCart(@json(route('storefront.cart.coupon')), {
+                method: 'POST', data: { code }, failureMessage: 'Não foi possível aplicar o cupom.',
+            });
             couponMessage.textContent = 'Cupom aplicado.';
         } catch (error) {
             couponMessage.textContent = error.message;

@@ -86,6 +86,10 @@ class CartService
     {
         return $this->synchronized($sessionId, function () use ($sessionId, $productId): array {
             $cart = $this->get($sessionId);
+            if (! isset($cart['items'][$productId])) {
+                return $cart;
+            }
+
             unset($cart['items'][$productId]);
 
             return $this->store($sessionId, $cart, true);

@@ -324,10 +324,12 @@ a { color: inherit; text-decoration: none; }
     padding: .85rem 1rem; background: #fff; color: var(--tinta);
     border-bottom: 1px solid var(--borda);
 }
+.chat-panel__head, .chat-panel__form { flex: 0 0 auto; }
 .chat-panel__eyebrow { margin: 0; font-size: .72rem; font-weight: 800; color: var(--folha); text-transform: uppercase; letter-spacing: .06em; }
 .chat-panel__title { margin: 0; font-weight: 800; }
 .chat-panel__close { border: 0; background: #f5f5f5; border-radius: 999px; width: 32px; height: 32px; cursor: pointer; }
 .chat-panel__msgs, .cart-drawer__body { flex: 1; overflow: auto; padding: 1rem; background: #fafafa; }
+.chat-panel__msgs { min-height: 0; overscroll-behavior: contain; }
 .cart-drawer__body { min-height: 5rem; }
 .cart-drawer__head h2 { display: flex; align-items: center; gap: .5rem; margin: 0; font-size: 1.1rem; letter-spacing: -.03em; }
 .cart-drawer__head .icon-btn { padding: 0; }
@@ -336,12 +338,16 @@ a { color: inherit; text-decoration: none; }
 .cart-line strong { font-weight: 650; overflow-wrap: anywhere; }
 .cart-line small { grid-column: 1; color: var(--tinta-soft); }
 .cart-line span { font-weight: 700; }
+.cart-line__remove { grid-column: 2; justify-self: end; display: inline-flex; align-items: center; gap: .35rem; min-height: 2.25rem; padding: .25rem .45rem; border: 0; border-radius: 6px; background: transparent; color: #a32020; font-size: .8rem; cursor: pointer; }
+.cart-line__remove:hover { background: #fbeaea; }
+.cart-line__remove:disabled { opacity: .6; cursor: wait; }
+.cart-line__remove .storefront-icon { width: 1rem; height: 1rem; }
 .cart-empty { margin: 0; padding: 1.25rem 0; color: var(--tinta-soft); text-align: center; }
 .chatbot-bubble { max-width: 90%; padding: .65rem .75rem; border-radius: 12px; margin-bottom: .5rem; white-space: pre-wrap; }
 .chatbot-bubble--bot { background: #fff; border: 1px solid var(--borda); }
 .chatbot-bubble--user { background: color-mix(in srgb, var(--folha) 14%, #fff); margin-left: auto; }
 .chat-panel__form { display: flex; gap: .4rem; padding: .7rem; border-top: 1px solid var(--borda); background: #fff; }
-.chat-panel__form input { flex: 1; border: 1px solid var(--borda); border-radius: 999px; padding: .55rem .85rem; }
+.chat-panel__form input { flex: 1; min-width: 0; border: 1px solid var(--borda); border-radius: 999px; padding: .55rem .85rem; font-size: 16px; }
 .chat-panel__form button { border: 0; background: var(--folha); color: #fff; border-radius: 999px; padding: .55rem .9rem; font-weight: 800; cursor: pointer; }
 .chat-loader { display: none; gap: .35rem; align-items: center; padding: 0 1rem .5rem; color: var(--tinta-soft); font-size: .85rem; }
 .chat-loader.is-visible { display: flex; }
@@ -482,6 +488,16 @@ a { color: inherit; text-decoration: none; }
     .storefront-home .chat-fab { bottom: 1.25rem; }
     .storefront-home .chat-panel { bottom: 5.25rem; }
 }
+@media (max-width: 760px), (hover: none) and (pointer: coarse) {
+    .storefront-home .chat-panel {
+        --chat-bottom-gap: max(.5rem, calc(var(--chat-resting-gap, 5.25rem) - var(--chat-viewport-loss, 0px)));
+        right: .75rem;
+        width: min(calc(100% - 1.5rem), 360px);
+        bottom: calc(var(--chat-viewport-bottom, 0px) + var(--chat-bottom-gap));
+        height: min(32.5rem, max(0px, calc(var(--chat-viewport-height, 100dvh) - var(--chat-bottom-gap) - .75rem)));
+    }
+    .storefront-home .chat-panel.is-composing { --chat-bottom-gap: .5rem; }
+}
 @media (max-width: 760px) {
     .wrap { width: min(100% - 1rem, var(--max)); }
     .topbar__inner { grid-template-columns: auto minmax(0, 1fr) auto; gap: .45rem; min-height: 56px; }
@@ -490,6 +506,7 @@ a { color: inherit; text-decoration: none; }
     .search { min-width: 0; width: 100%; padding: .5rem .85rem; }
     .icon-btn--cart { width: 42px; min-width: 42px; padding: 0; }
     .storefront-home .wrap { width: calc(100% - 1.5rem); }
+    .storefront-home .chat-panel { --chat-resting-gap: calc(8.4rem + env(safe-area-inset-bottom, 0px)); }
     .storefront-home .topbar__inner { grid-template-columns: minmax(0, 1fr) auto; gap: .55rem; padding: .5rem 0 .65rem; }
     .storefront-home .topbar__brand span { display: block; max-width: 100%; }
     .storefront-home .topbar__nav { display: none; }

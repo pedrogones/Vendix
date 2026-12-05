@@ -40,6 +40,14 @@ class StorefrontCartController extends Controller
         return response()->json(['ok' => true, ...$this->format($data)]);
     }
 
+    public function remove(Request $request, CartService $cart, string $productId): JsonResponse
+    {
+        $id = filter_var($productId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        abort_if($id === false, 404);
+
+        return response()->json(['ok' => true, ...$this->format($cart->removeItem($request->session()->getId(), $id))]);
+    }
+
     public function applyCoupon(Request $request, CartService $cart, CouponService $coupons): JsonResponse
     {
         $data = $request->validate(['code' => ['required', 'string', 'max:40']]);
