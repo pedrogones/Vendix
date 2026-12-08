@@ -3,208 +3,179 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Vendix — gestão de loja com vitrine</title>
-    <meta name="description" content="PDV, estoque, vitrine e pedido no chat. Cada loja no próprio banco. Sem promessa de gateway automático." />
+    <meta name="theme-color" content="#f9f7f1" />
+    <title>Vendix | Do balcão à loja online</title>
+    <meta name="description" content="Venda no balcão e receba pedidos online. Gerencie PDV, estoque, caixa, vitrine e várias lojas com o Vendix." />
     <link rel="icon" href="{{ asset_('assets/brand/logo-c.png') }}" type="image/png" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400..800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ asset('css/central.css') }}?v={{ @filemtime(public_path('css/central.css')) }}">
 </head>
 <body>
+    <a class="skip-link" href="#conteudo">Ir para o conteúdo</a>
+
     <header class="nav">
         <div class="wrap nav__inner">
             <a href="{{ url('/') }}" class="nav__brand">
                 <img src="{{ asset_('assets/brand/logo-a.png') }}" alt="Vendix">
             </a>
-            <nav class="nav__links">
+            <nav class="nav__links" aria-label="Navegação principal">
+                <a href="#recursos">Recursos</a>
                 <a href="#como">Como funciona</a>
-                <a href="#recursos">O que já existe</a>
                 <a href="#planos">Planos</a>
-                <a href="#cliente">Ser cliente</a>
             </nav>
             <div class="nav__actions">
-                <a href="{{ $centralLogin }}" class="btn btn--ghost" style="padding:.65rem 1rem;">Entrar na Central</a>
-                <a href="{{ $contactChat }}" target="_blank" rel="noopener" class="btn btn--gold" style="padding:.65rem 1rem;">Falar para ser cliente</a>
+                <a class="nav__login" href="{{ $centralLogin }}">Entrar na Central</a>
+                <a class="btn btn--dark" href="#cliente">Quero abrir uma loja <x-storefront-icon name="arrow" /></a>
             </div>
-            <button type="button" class="btn btn--ghost nav__toggle" id="menu-toggle" aria-label="Abrir menu">Menu</button>
+            <details class="nav__mobile" id="mobile-menu">
+                <summary>Menu</summary>
+                <nav class="nav__mobile-links" aria-label="Navegação principal">
+                    <a href="#recursos">Recursos</a>
+                    <a href="#como">Como funciona</a>
+                    <a href="#planos">Planos</a>
+                    <a href="{{ $centralLogin }}">Entrar na Central</a>
+                    <a class="btn btn--dark" href="#cliente">Quero abrir uma loja <x-storefront-icon name="arrow" /></a>
+                </nav>
+            </details>
         </div>
-        <nav class="wrap" id="mobile-nav">
-            <a href="#como">Como funciona</a>
-            <a href="#recursos">O que já existe</a>
-            <a href="#planos">Planos</a>
-            <a href="#cliente">Ser cliente</a>
-            <a href="{{ $centralLogin }}">Entrar na Central</a>
-            <a href="{{ $contactChat }}" target="_blank" rel="noopener">Falar para ser cliente</a>
-        </nav>
     </header>
 
-    <section class="hero">
-        <div class="wrap hero__grid">
-            <div class="hero__copy">
-                <p class="kicker">Motor Central Vendix</p>
-                <h1>Uma operação.<span>Várias lojas. Cada uma no seu banco.</span></h1>
-                <p class="lead">Gestão de loja com foco no balcão, estoque e vitrine. O lojista vende no PDV, o cliente pede no catálogo ou no chat, a Central provisiona a loja — sem misturar dados.</p>
-                <div class="btn-row">
-                    <a class="btn btn--folha" href="{{ $pilotUrl }}">Ver uma loja piloto</a>
-                    <a class="btn btn--ghost" href="{{ $contactChat }}" target="_blank" rel="noopener">Falar para ser cliente</a>
-                </div>
-            </div>
-            <div class="stage" aria-hidden="true">
-                <div class="window window--admin">
-                    <div class="window__bar"><span class="window__dot"></span> Admin da loja · PDV</div>
-                    <div class="mini-admin">
-                        <div class="mini-side">
-                            <p>Vendix</p>
-                            <strong>Vendas</strong>
-                            <p>Estoque</p>
-                            <p>Caixa</p>
-                        </div>
-                        <div class="mini-main">
-                            <div class="mini-kpi"><span>Hoje</span><span>Recebido</span><span>Estoque</span></div>
-                            <div class="mini-line"></div>
-                            <div class="mini-line"></div>
-                            <div class="mini-line"></div>
-                        </div>
-                    </div>
-                </div>
-                <div class="window window--vitrine">
-                    <div class="window__bar"><span class="window__dot"></span> Vitrine pública</div>
-                    <div class="mini-vitrine">
-                        <div class="mini-search"></div>
-                        <div class="mini-cards"><span class="mini-card"></span><span class="mini-card"></span><span class="mini-card"></span></div>
-                    </div>
-                </div>
-                <div class="window window--central">
-                    <div class="window__bar"><span class="window__dot"></span> Central</div>
-                    <div class="mini-central">
-                        <div class="chip">piloto-roxo <i>ativa</i></div>
-                        <div class="chip">piloto-azul <i>ativa</i></div>
+    <main id="conteudo" tabindex="-1">
+        <section class="hero" aria-labelledby="hero-title">
+            <img class="hero__image" src="{{ asset('assets/brand/central-shopkeeper.jpg') }}" alt="" width="1536" height="1024" fetchpriority="high">
+            <div class="wrap hero__inner">
+                <div class="hero__copy">
+                    <p class="kicker">Motor Central Vendix</p>
+                    <h1 id="hero-title">Do balcão<br>à loja <em>online.</em></h1>
+                    <p class="lead">Venda no balcão, controle seu estoque e receba pedidos na sua vitrine online. Gerencie cada loja em um só lugar.</p>
+                    <div class="btn-row">
+                        <a class="btn btn--gold" href="{{ $contactChat }}" target="_blank" rel="noopener">Quero abrir uma loja <x-storefront-icon name="arrow" /></a>
+                        <a class="btn btn--outline" href="{{ $pilotUrl }}">Ver loja piloto <x-storefront-icon name="arrow" /></a>
                     </div>
                 </div>
             </div>
-        </div>
-    </section>
+        </section>
 
-    <section class="surfaces">
-        <div class="wrap surfaces__grid">
-            <article class="surface">
-                <span class="surface__tag">Central</span>
-                <h3>Motor das lojas</h3>
-                <p>Cadastro, convite, subdomínio e banco MySQL isolado. Suspender e adotar sem misturar operação.</p>
-            </article>
-            <article class="surface">
-                <span class="surface__tag">Loja · /admin</span>
-                <h3>PDV, estoque e caixa</h3>
-                <p>O painel que a equipe já usa no balcão: venda, estoque com histórico, pedidos do chat e vitrine.</p>
-            </article>
-            <article class="surface">
-                <span class="surface__tag">Cliente</span>
-                <h3>Vitrine e conversa</h3>
-                <p>Catálogo daquela loja, sacola e pedido no chat. Pagamento do chat no atendimento — sem gateway automático.</p>
-            </article>
-        </div>
-    </section>
-
-    <section id="como" class="section section--paper">
-        <div class="wrap">
-            <div class="section__head">
-                <p class="kicker">Do cadastro ao pedido</p>
-                <h2>Como funciona?</h2>
-            </div>
-            <div class="steps">
-                <article class="step">
-                    <div class="step__n">1</div>
-                    <h3>Cadastre a loja na Central</h3>
-                    <p>Subdomínio, responsável e convite de senha. O worker cria o banco da loja.</p>
-                </article>
-                <article class="step">
-                    <div class="step__n">2</div>
-                    <h3>A equipe vende no /admin</h3>
-                    <p>PDV, estoque, caixa, pedidos do chat e configuração da vitrine.</p>
-                </article>
-                <article class="step">
-                    <div class="step__n">3</div>
-                    <h3>O cliente pede na vitrine</h3>
-                    <p>Catálogo público, sacola e conversa. Pagamento do chat no atendimento da loja.</p>
-                </article>
-            </div>
-        </div>
-    </section>
-
-    <section id="recursos" class="section">
-        <div class="wrap">
-            <div class="section__head">
-                <p class="kicker">Já no ar</p>
-                <h2>O que já existe no Vendix hoje</h2>
-                <p class="lead">Não é roadmap. É o que a loja usa no dia a dia.</p>
-            </div>
-            <ul class="live">
-                <li><span class="live__mark">✓</span> PDV com baixa de estoque e recebimento manual</li>
-                <li><span class="live__mark">✓</span> Estoque com histórico, troca e devolução</li>
-                <li><span class="live__mark">✓</span> Vitrine personalizável e pedido por conversa</li>
-                <li><span class="live__mark">✓</span> Assistente do lojista no painel da loja</li>
-                <li><span class="live__mark">✓</span> Motor Central: várias lojas isoladas</li>
-                <li><span class="live__mark">✓</span> Sem gateway automático — o pagamento do chat é no atendimento</li>
-            </ul>
-        </div>
-    </section>
-
-    <section id="planos" class="section section--paper">
-        <div class="wrap">
-            <div class="section__head">
-                <p class="kicker">Comercial</p>
-                <h2>Planos e pacotes</h2>
-                <p class="lead">Conteúdo comercial da Central. Não é checkout: o valor é combinado com a equipe.</p>
-            </div>
-            <div class="plans">
-                @forelse ($plans as $plan)
-                    <article class="plan{{ $loop->index === 1 ? ' plan--featured' : '' }}">
-                        <h3>{{ $plan->name }}</h3>
-                        @if ($plan->tagline)<p class="plan__tag">{{ $plan->tagline }}</p>@endif
-                        <ul>
-                            @foreach ($plan->includeLines() as $line)
-                                <li>{{ $line }}</li>
-                            @endforeach
-                        </ul>
-                        <p class="plan__price">{{ $plan->price_label }}</p>
-                        <a class="btn {{ $loop->index === 1 ? 'btn--folha' : 'btn--ghost' }}" href="{{ $planChat($plan) }}" target="_blank" rel="noopener">Quero esse pacote</a>
+        <section id="recursos" class="section" aria-labelledby="resources-title" tabindex="-1">
+            <div class="wrap">
+                <div class="section__head section__head--split">
+                    <h2 id="resources-title">Tudo que sua<br>loja precisa.</h2>
+                    <p class="lead">O Vendix reúne a operação de quem vende no balcão e atende clientes pela internet.</p>
+                </div>
+                <div class="features">
+                    <article class="feature feature--counter">
+                        <span class="feature__icon"><x-storefront-icon name="receipt" /></span>
+                        <h3>PDV, estoque e caixa</h3>
+                        <p>Registre vendas no balcão com baixa de estoque. Consulte recebimentos e estoque com o assistente do lojista e acompanhe trocas e devoluções.</p>
                     </article>
-                @empty
-                    <p>Os pacotes ainda não foram publicados na Central.</p>
-                @endforelse
+                    <article class="feature feature--store">
+                        <span class="feature__icon"><x-storefront-icon name="bag" /></span>
+                        <h3>Vitrine e pedidos</h3>
+                        <p>Personalize seu catálogo. Seus clientes montam a sacola e combinam pagamento e entrega com a loja pelo chat.</p>
+                        <a class="text-link" href="{{ $pilotUrl }}">Explorar loja piloto <x-storefront-icon name="arrow" /></a>
+                    </article>
+                    <article class="feature feature--central">
+                        <span class="feature__icon"><x-storefront-icon name="home" /></span>
+                        <h3>Gestão de várias lojas</h3>
+                        <p>Cadastre e acompanhe suas lojas na Central. Cada unidade tem seu subdomínio, painel e banco de dados.</p>
+                    </article>
+                </div>
             </div>
-        </div>
-    </section>
+        </section>
 
-    <section id="cliente" class="section section--folha">
-        <div class="wrap">
-            <div class="section__head">
-                <p class="kicker">Parceria</p>
-                <h2>Como ser cliente</h2>
+        <section id="como" class="section section--green" aria-labelledby="steps-title" tabindex="-1">
+            <div class="wrap onboarding">
+                <div class="section__head">
+                    <h2 id="steps-title">Como sua loja entra no ar</h2>
+                    <p class="lead">Do primeiro contato até o primeiro pedido na vitrine.</p>
+                </div>
+                <ol class="steps">
+                    <li>
+                        <h3>Converse com a gente</h3>
+                        <p>Conte como sua loja funciona e combine com a equipe o pacote para sua operação.</p>
+                    </li>
+                    <li>
+                        <h3>Ative o acesso da sua equipe</h3>
+                        <p>Cadastramos sua loja na Central. O responsável recebe o convite para criar a senha do painel.</p>
+                    </li>
+                    <li>
+                        <h3>Publique a vitrine</h3>
+                        <p>Configure o catálogo e compartilhe o endereço da loja para receber pedidos online enquanto vende pelo PDV.</p>
+                    </li>
+                </ol>
             </div>
-            <div class="path">
-                <article><strong>1. Conversa</strong><p>Fale com a gente sobre a operação da loja.</p></article>
-                <article><strong>2. Cadastro</strong><p>A loja entra no Motor Central.</p></article>
-                <article><strong>3. Convite</strong><p>O responsável define a senha do /admin.</p></article>
-                <article><strong>4. No ar</strong><p>Subdomínio, vitrine e PDV daquela loja.</p></article>
+        </section>
+
+        <section id="planos" class="section" aria-labelledby="plans-title" tabindex="-1">
+            <div class="wrap">
+                <div class="section__head section__head--split">
+                    <h2 id="plans-title">Planos Vendix</h2>
+                    <p class="lead">Veja o que cada pacote inclui. A contratação e o valor são combinados com nossa equipe.</p>
+                </div>
+                <div class="plans">
+                    @forelse ($plans as $plan)
+                        <article class="plan{{ $loop->index === 1 ? ' plan--featured' : '' }}">
+                            <h3>{{ $plan->name }}</h3>
+                            @if ($plan->tagline)
+                                <p class="plan__tag">{{ $plan->tagline }}</p>
+                            @endif
+                            <ul>
+                                @foreach ($plan->includeLines() as $line)
+                                    <li>{{ $line }}</li>
+                                @endforeach
+                            </ul>
+                            <p class="plan__price">{{ $plan->price_label }}</p>
+                            <a class="btn {{ $loop->index === 1 ? 'btn--dark' : 'btn--outline' }}" href="{{ $planChat($plan) }}" target="_blank" rel="noopener">Quero esse pacote <x-storefront-icon name="arrow" /></a>
+                        </article>
+                    @empty
+                        <div class="plans__empty">
+                            <p>Os pacotes ainda não foram publicados na Central.</p>
+                            <a class="text-link" href="{{ $contactChat }}" target="_blank" rel="noopener">Consultar nossa equipe <x-storefront-icon name="arrow" /></a>
+                        </div>
+                    @endforelse
+                </div>
             </div>
-            <div class="btn-row">
-                <a class="btn btn--gold" href="{{ $contactChat }}" target="_blank" rel="noopener">Falar para ser cliente</a>
-                <a class="btn btn--ghost-light" href="{{ $centralLogin }}">Já opero a plataforma</a>
+        </section>
+
+        <section id="cliente" class="section contact" aria-labelledby="contact-title" tabindex="-1">
+            <div class="wrap contact__inner">
+                <h2 id="contact-title">Vamos colocar sua loja no ar?</h2>
+                <div>
+                    <p class="lead">Fale com a gente para conhecer os planos e abrir sua loja no Vendix.</p>
+                    <div class="btn-row">
+                        <a class="btn btn--dark" href="{{ $contactChat }}" target="_blank" rel="noopener">Falar com a equipe <x-storefront-icon name="arrow" /></a>
+                    </div>
+                </div>
             </div>
-        </div>
-    </section>
+        </section>
+    </main>
 
     <footer class="site-footer">
-        <div class="wrap">
+        <div class="wrap site-footer__inner">
             <span>© {{ date('Y') }} Vendix</span>
-            <a href="{{ $pilotUrl }}">Loja piloto</a>
+            <nav aria-label="Links do rodapé">
+                <a href="{{ $pilotUrl }}">Loja piloto</a>
+                <a href="{{ $centralLogin }}">Entrar na Central</a>
+            </nav>
         </div>
     </footer>
+
     <script>
-        document.getElementById('menu-toggle')?.addEventListener('click', () => {
-            document.getElementById('mobile-nav')?.classList.toggle('is-open');
+        const mobileMenu = document.getElementById('mobile-menu');
+
+        mobileMenu.addEventListener('click', (event) => {
+            if (event.target.closest('a')) {
+                mobileMenu.open = false;
+            }
+        });
+
+        mobileMenu.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && mobileMenu.open) {
+                mobileMenu.open = false;
+                mobileMenu.querySelector('summary').focus();
+            }
         });
     </script>
 </body>
