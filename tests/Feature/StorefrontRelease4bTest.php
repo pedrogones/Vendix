@@ -2,24 +2,29 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Pages\CustomizeStorefront;
 use App\Http\Controllers\VitrineController;
 use App\Models\Archive;
 use App\Models\Category;
 use App\Models\Coupon;
 use App\Models\PlatformPlan;
 use App\Models\Product;
+use App\Models\Store;
 use App\Models\StorefrontBanner;
 use App\Models\User;
 use App\Services\Cart\CartService;
 use App\Services\Products\ProductWriteService;
 use App\Services\Storefront\GeminiThemeAssistant;
 use App\Services\Storefront\StoreSettingsService;
+use App\Services\Storefront\StorefrontThemeService;
 use App\Services\Storefront\ThemeSettings;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
@@ -131,6 +136,7 @@ class StorefrontRelease4bTest extends TestCase
         ]);
 
         $this->get(route('vitrine.preview'))->assertOk()
+            ->assertSeeInOrder(['class="banner__image"', 'class="banner__caption"', 'class="banners__controls"'], false)
             ->assertSeeInOrder(['Campanha Roxo', 'Campanha secundária'])
             ->assertSee('Próxima campanha')
             ->assertSee('Pausar carrossel')
@@ -142,6 +148,12 @@ class StorefrontRelease4bTest extends TestCase
         $this->assertStringContainsString('--banner-background: #F5C400;', $html);
         $this->assertStringContainsString('--banner-foreground: #000000;', $html);
         $this->assertSame('#FFFFFF', ThemeSettings::bannerTextColor('#242424'));
+
+        StorefrontBanner::query()->update(['title' => null, 'subtitle' => null]);
+        $this->get(route('vitrine.preview'))->assertOk()
+            ->assertSee('class="banner__image"', false)
+            ->assertSee('alt="Campanha 1 de ', false)
+            ->assertDontSee('class="banner__caption"', false);
     }
 
     public function test_theme_assistant_accepts_a_banner_color_without_changing_the_page_palette(): void
@@ -153,7 +165,7 @@ class StorefrontRelease4bTest extends TestCase
         Http::fake([
             'https://generativelanguage.googleapis.com/*' => Http::response([
                 'candidates' => [['content' => ['parts' => [['text' => json_encode([
-                    'message' => 'Coloquei amarelo na faixa de texto dos banners.',
+                    'message' => 'Coloquei amarelo na legenda dos banners.',
                     'changes' => ['banner_background' => '#f5c400'],
                 ], JSON_THROW_ON_ERROR)]]]]],
             ]),
@@ -161,7 +173,7 @@ class StorefrontRelease4bTest extends TestCase
 
         $current = ThemeSettings::DEFAULTS;
         unset($current['banner_background']);
-        $answer = app(GeminiThemeAssistant::class)->suggest('Deixe amarela a faixa lateral do banner.', $current, []);
+        $answer = app(GeminiThemeAssistant::class)->suggest('Deixe amarela a legenda do banner.', $current, []);
 
         $this->assertSame(['banner_background' => '#F5C400'], array_diff_assoc($answer['theme'], ThemeSettings::DEFAULTS));
         Http::assertSent(fn ($request): bool => in_array('banner_background', $request['generationConfig']['responseFormat']['text']['schema']['properties']['changes']['required'], true));
@@ -184,6 +196,69 @@ class StorefrontRelease4bTest extends TestCase
             ->assertSee('hero--with-product', false)
             ->assertSee('class="rail-item__img" src="'.$photo->url.'"', false)
             ->assertSee('Café em grãos');
+    }
+
+    public function test_panel_chat_previews_palette_and_saves_the_store_name_immediately(): void
+    {
+        config([
+            'database.connections.central_test' => [
+                'driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '', 'foreign_key_constraints' => true,
+            ],
+            'tenancy.database.central_connection' => 'central_test',
+        ]);
+        $this->artisan('migrate', [
+            '--database' => 'central_test',
+            '--path' => 'database/central/2026_11_29_000001_create_motor_central_tables.php',
+        ])->assertSuccessful();
+
+        config([
+            'tenancy.bootstrappers' => [],
+            'app.company.name' => 'Mercado de Teste',
+            'services.storefront_theme.api_key' => 'theme-test-key',
+            'services.storefront_theme.model' => 'gemini-theme-test',
+        ]);
+        $store = Store::create([
+            'slug' => 'mercado-teste', 'name' => 'Mercado de Teste',
+            'status' => Store::ACTIVE, 'tenancy_db_name' => 'mercado_teste',
+        ]);
+        auth()->user()->givePermissionTo(Permission::findOrCreate(StorefrontThemeService::PERMISSION, 'web'));
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Http::fake([
+            'https://generativelanguage.googleapis.com/*' => Http::response([
+                'candidates' => [['content' => ['parts' => [['text' => json_encode([
+                    'message' => 'Preparei uma paleta azul para a prévia.',
+                    'store_name' => 'Mercado Horizonte',
+                    'changes' => [
+                        'primary' => '#1E3A8A', 'accent' => '#BFDBFE', 'background' => '#EFF6FF',
+                        'banner_background' => '#DBEAFE', 'headline' => 'Mercado Horizonte',
+                    ],
+                ], JSON_THROW_ON_ERROR)]]]]],
+            ]),
+        ]);
+
+        tenancy()->initialize($store);
+        try {
+            $editor = Livewire::test(CustomizeStorefront::class)
+                ->set('prompt', 'Mude o nome para Mercado Horizonte e use uma paleta azul.')
+                ->call('sendPrompt')->assertHasNoErrors()
+                ->assertSet('theme.primary', '#1E3A8A')
+                ->assertSet('theme.banner_background', '#DBEAFE');
+
+            $this->assertSame('Mercado Horizonte', $store->fresh()->name);
+            $this->assertSame('Mercado Horizonte', app(StoreSettingsService::class)->current()->trade_name);
+            $this->get(route('initial-page'))->assertOk()
+                ->assertSee('Mercado Horizonte')->assertDontSee('--folha: #1E3A8A;', false);
+            $this->get($editor->get('previewUrl'))->assertOk()
+                ->assertSee('--folha: #1E3A8A;', false)
+                ->assertSee('--banner-background: #DBEAFE;', false);
+
+            $editor->call('publish')->assertHasNoErrors();
+            $this->get(route('initial-page'))->assertOk()
+                ->assertSee('--folha: #1E3A8A;', false)
+                ->assertSee('--papel: #EFF6FF;', false);
+        } finally {
+            tenancy()->end();
+        }
     }
 
     public function test_assistant_rename_saves_trade_name_and_matching_banner(): void

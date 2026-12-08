@@ -32,7 +32,7 @@ a { color: inherit; text-decoration: none; }
     --linha-vitrine: #dce2e7;
     --fundo-foto: #f0f3f5;
     font-family: Geist, system-ui, sans-serif;
-    background: color-mix(in srgb, var(--papel) 28%, #f8f9fb);
+    background: var(--papel);
     min-height: 100dvh;
     display: flex;
     flex-direction: column;
@@ -110,21 +110,25 @@ a { color: inherit; text-decoration: none; }
 .storefront-home .icon-btn:hover { border-color: var(--folha); color: var(--folha); }
 .storefront-home .topbar__account { padding-inline: 0; width: 42px; }
 
-.banners { position: relative; margin-top: clamp(1rem, 2.1vw, 1.8rem); }
-.banners__track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; border-radius: 16px; }
+.banners { margin-top: clamp(.75rem, 2.1vw, 1.5rem); }
+.banners__track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; border-radius: 14px; background: #fff; }
 .banners__track::-webkit-scrollbar { display: none; }
-.banner { display: grid; flex: 0 0 100%; min-width: 0; min-height: clamp(19rem, 29vw, 27rem); overflow: hidden; scroll-snap-align: start; background: color-mix(in srgb, var(--hero) 29%, #0e161d); color: #fff; }
-.banner--with-copy { grid-template-columns: minmax(0, .62fr) minmax(0, 1fr); background: var(--banner-background, color-mix(in srgb, var(--hero) 29%, #0e161d)); color: var(--banner-foreground, #fff); }
-.banner__media { position: relative; min-width: 0; }
-.banner__media img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.banner:focus-visible { outline-offset: -4px; outline-color: currentColor; }
-.banner__caption { align-self: center; padding: clamp(1.4rem, 4vw, 3.6rem); }
-.banner__caption strong { display: block; max-width: 15ch; font-family: var(--fonte-titulo); font-size: clamp(1.65rem, 3.6vw, 3.75rem); font-weight: 700; letter-spacing: -.055em; line-height: 1.02; overflow-wrap: anywhere; }
-.banner__caption p { max-width: 36ch; margin: .9rem 0 0; font-size: .95rem; line-height: 1.5; }
-.banner__link { display: inline-flex; align-items: center; gap: .55rem; margin-top: 1.25rem; font-size: .88rem; font-weight: 700; }
-.banner:hover .banner__link { text-decoration: underline; text-underline-offset: .23rem; }
-.banners__controls:not([hidden]) { display: flex; align-items: center; gap: .55rem; position: absolute; z-index: 1; right: 1rem; bottom: 1rem; background: #fff; color: var(--tinta); padding: .28rem; border-radius: 9px; font-size: .75rem; font-weight: 700; }
-.banners__controls .icon-btn { height: 34px; min-width: 34px; padding: 0; border: 0; background: var(--fundo-foto); border-radius: 6px; }
+.banner { display: flex; flex: 0 0 100%; flex-direction: column; min-width: 0; scroll-snap-align: start; }
+.banner__image { display: block; width: 100%; aspect-ratio: 8 / 3; object-fit: cover; background: var(--fundo-foto); }
+.banners .banner:focus-visible { outline-offset: -4px; }
+.banner__caption {
+    display: flex; flex: 1; align-items: center; justify-content: space-between; flex-wrap: wrap;
+    gap: .55rem 1rem; padding: .85rem clamp(.8rem, 2vw, 1.5rem);
+    background: var(--banner-background, #fff); color: var(--banner-foreground, var(--tinta));
+}
+.banner__copy { flex: 1 1 16rem; overflow-wrap: anywhere; }
+.banner__caption strong { display: block; font: 750 clamp(1rem, 1.6vw, 1.35rem)/1.2 var(--fonte-titulo); letter-spacing: -.025em; }
+.banner__caption p { margin: .2rem 0 0; font-size: .88rem; line-height: 1.4; }
+.banner__caption p:first-child { margin-top: 0; }
+.banner__link { display: inline-flex; align-items: center; gap: .4rem; font-size: .82rem; font-weight: 750; text-decoration: underline; text-underline-offset: .23rem; }
+.banner__link .storefront-icon { width: 1rem; height: 1rem; }
+.banners__controls:not([hidden]) { display: flex; justify-content: center; align-items: center; gap: .55rem; margin-top: .45rem; font-size: .75rem; font-weight: 700; }
+.banners__controls .icon-btn { height: 36px; min-width: 36px; padding: 0; }
 .banners__controls .storefront-icon { width: 1rem; height: 1rem; }
 .banners__controls .storefront-icon[hidden] { display: none; }
 
@@ -573,16 +577,8 @@ a { color: inherit; text-decoration: none; }
     .hero__actions { gap: .4rem; }
     .hero__actions .btn { font-size: .82rem; padding: .55rem .66rem; gap: .35rem; }
     .hero__actions .btn svg { width: 1rem; height: 1rem; }
-    .banners__track { border-radius: 13px; }
-    .banner { min-height: 0; }
-    .banner--with-copy { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
-    .banner__media { grid-row: 1; aspect-ratio: 2.15; }
-    .banner__caption { align-self: start; padding: .9rem 1rem 1rem; }
-    .banner__caption strong { font-size: clamp(1.4rem, 5.25vw, 2rem); max-width: none; }
-    .banner__caption p { font-size: .83rem; margin-top: .35rem; }
-    .banner__link { margin-top: .65rem; }
-    .banners__controls:not([hidden]) { top: .55rem; bottom: auto; right: .55rem; gap: .35rem; font-size: .68rem; }
-    .banners__controls .icon-btn { height: 30px; min-width: 30px; }
+    .banner__caption { padding-block: .7rem; }
+    .banner__copy { flex-basis: 100%; }
     .browse { grid-template-columns: minmax(0, 1fr); gap: .3rem; }
     .rail-item { padding-inline: .6rem; }
     .rail-item__img { width: 29px; height: 29px; }

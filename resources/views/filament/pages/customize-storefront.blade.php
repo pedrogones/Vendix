@@ -46,7 +46,7 @@
 
             <x-vendix.assistant-chat id="theme-conversation" class="storefront-editor__conversation" studio
                 name="Assistente de vitrine" title="Que cara sua vitrine vai ter?"
-                description="Descreva as cores, o título ou o estilo do catálogo. Veja a proposta antes de publicar."
+                description="Peça novas cores ou estilos e confira na prévia antes de publicar. Mudanças no nome da loja são salvas na hora."
                 :messages="$messages" :history="$history" field="prompt" action="sendPrompt" :limit="600" :enabled="$hasAssistant"
                 placeholder="Descreva sua ideia…" waiting-text="Criando uma proposta…"
                 unavailable-text="O chat está indisponível. Abra a edição manual abaixo para alterar a vitrine.">
@@ -109,13 +109,13 @@
                 @endforeach
                 <div class="storefront-editor__banner-color" x-data>
                     <label>
-                        Fundo da faixa do banner
-                        <input type="color" value="#151D24"
-                            x-bind:value="$wire.theme.banner_background || '#151D24'"
+                        Fundo da legenda do banner
+                        <input type="color" value="#FFFFFF"
+                            x-bind:value="$wire.theme.banner_background || '#FFFFFF'"
                             x-on:input="$wire.$set('theme.banner_background', $event.target.value, false)">
                     </label>
                     <button type="button" x-cloak x-show="$wire.theme.banner_background"
-                        x-on:click="$wire.$set('theme.banner_background', null, false)">Usar cor do tema</button>
+                        x-on:click="$wire.$set('theme.banner_background', null, false)">Usar fundo padrão</button>
                 </div>
                 <label>
                     Tipografia
