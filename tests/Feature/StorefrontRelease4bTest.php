@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Http\Controllers\VitrineController;
 use App\Models\Archive;
 use App\Models\Category;
+use App\Models\Coupon;
 use App\Models\PlatformPlan;
 use App\Models\Product;
 use App\Models\StorefrontBanner;
@@ -82,6 +83,35 @@ class StorefrontRelease4bTest extends TestCase
         $this->assertStringContainsString('auth-card', $login);
         $this->assertStringNotContainsString('dark:bg-gray-900', $login);
         $this->assertStringNotContainsString('@vite', $login);
+    }
+
+    public function test_storefront_coupons_and_orders_share_navigation_search_and_shopping_tools(): void
+    {
+        config(['app.company.name' => 'Piloto Roxo', 'app.company.phone' => '11911112222']);
+        Coupon::create([
+            'code' => 'VITRINE10', 'name' => 'Promoção da loja', 'type' => Coupon::PERCENT,
+            'value' => 10, 'min_subtotal' => 35, 'is_active' => true,
+        ]);
+
+        foreach (['vitrine.preview', 'vitrine.coupons', 'order-status.show', 'order-status.token'] as $page) {
+            $parameters = $page === 'order-status.token' ? ['token' => 'token-invalido'] : [];
+            $this->get(route($page, $parameters))->assertOk()
+                ->assertSee('class="topbar__nav"', false)
+                ->assertSee('class="site-footer"', false)
+                ->assertSee('class="tabbar"', false)
+                ->assertSee('href="'.route('vitrine.preview').'#catalogo"', false)
+                ->assertSee('action="'.route('vitrine.preview').'#catalogo"', false)
+                ->assertSee('11911112222')
+                ->assertSee('id="cart-drawer"', false)
+                ->assertSee('id="chatbot-panel"', false);
+        }
+
+        $this->get(route('vitrine.coupons'))->assertOk()
+            ->assertSee('Copiar código VITRINE10')
+            ->assertSee('Em compras a partir de R$ 35,00');
+        $this->get(route('vitrine.preview', ['q' => 'Café & chá']))->assertOk()
+            ->assertSee('value="Café &amp; chá"', false)
+            ->assertSee('Limpar busca');
     }
 
     public function test_banner_replaces_color_hero(): void

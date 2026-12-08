@@ -4,14 +4,17 @@ namespace App\Http\Controllers;
 
 use App\Models\Sale;
 use App\Services\Sales\ChatOrderLookupService;
+use App\Services\Storefront\StorefrontPageData;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class OrderStatusController extends Controller
 {
+    public function __construct(private readonly StorefrontPageData $page) {}
+
     public function show(): View
     {
-        return view('portal.order-status', [
+        return view('portal.order-status', $this->page->shared() + [
             'sale' => null,
             'error' => null,
         ]);
@@ -26,7 +29,7 @@ class OrderStatusController extends Controller
 
         $sale = $lookup->findByOrderAndPhone($data['order_number'], $data['phone']);
 
-        return view('portal.order-status', [
+        return view('portal.order-status', $this->page->shared() + [
             'sale' => $sale,
             'error' => $sale ? null : 'Não encontramos um pedido com esses dados.',
             'order_number' => $data['order_number'],
@@ -38,7 +41,7 @@ class OrderStatusController extends Controller
     {
         $sale = $lookup->findByToken($token);
 
-        return view('portal.order-status', [
+        return view('portal.order-status', $this->page->shared() + [
             'sale' => $sale,
             'error' => $sale ? null : 'Link de acompanhamento inválido ou expirado.',
         ]);
