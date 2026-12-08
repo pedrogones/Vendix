@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Category;
 use App\Models\Product;
 use App\Services\Cart\CouponService;
+use App\Services\Storefront\ProductMetrics;
 use App\Services\Storefront\StorefrontThemeService;
 use App\Services\Storefront\StoreSettingsService;
 use App\Services\Storefront\ThemeSettings;
@@ -37,6 +38,17 @@ class VitrineController extends Controller
         return view('vitrine.coupons', $this->storefrontData($theme) + [
             'coupons' => app(CouponService::class)->activeList(),
         ]);
+    }
+
+    public function recordProductView(string $productId, ProductMetrics $metrics): Response
+    {
+        $id = filter_var($productId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        abort_if($id === false, 404);
+
+        $product = Product::query()->where('is_active', true)->findOrFail($id);
+        $metrics->recordDetailView($product);
+
+        return response()->noContent();
     }
 
     public function preview(Request $request, string $token): Response

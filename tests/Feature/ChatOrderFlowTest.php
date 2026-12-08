@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Filament\Pages\ChatOrders;
 use App\Filament\Resources\DeliveryZones\Pages\ManageDeliveryZones;
+use App\Models\Client;
 use App\Models\DeliveryParameter;
 use App\Models\DeliveryZone;
 use App\Models\Product;
@@ -71,6 +72,9 @@ class ChatOrderFlowTest extends TestCase
     public function test_chat_checkout_collects_contact_pickup_and_persists_fulfillment(): void
     {
         $product = $this->product();
+        $customer = User::factory()->create();
+        $client = Client::create(['user_id' => $customer->id, 'cpf' => '12345678900']);
+        $this->actingAs($customer);
         app(CartService::class)->addItem('flow-1', $product, 2, []);
         $chat = app(ChatbotService::class);
 
@@ -86,6 +90,7 @@ class ChatOrderFlowTest extends TestCase
         $done = $chat->handle('flow-1', 'sim');
         $this->assertSame('order_confirmed', $done['intent']);
         $sale = Sale::firstOrFail();
+        $this->assertSame($client->id, $sale->client_id);
         $this->assertSame('Maria Silva', $sale->buyer_name);
         $this->assertSame('11988887777', $sale->buyer_phone);
         $this->assertSame(Sale::FULFILLMENT_PICKUP, $sale->fulfillment_type);

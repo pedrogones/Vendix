@@ -6,6 +6,7 @@ use App\Models\Product;
 use App\Services\Cart\CartService;
 use App\Services\Cart\CouponService;
 use App\Services\Chatbot\ProductRuleService;
+use App\Services\Storefront\ProductMetrics;
 use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,7 +18,7 @@ class StorefrontCartController extends Controller
         return response()->json($this->payload($cart, $request->session()->getId()));
     }
 
-    public function add(Request $request, CartService $cart, ProductRuleService $rules): JsonResponse
+    public function add(Request $request, CartService $cart, ProductRuleService $rules, ProductMetrics $metrics): JsonResponse
     {
         $data = $request->validate([
             'product_id' => ['required', 'integer'],
@@ -36,6 +37,8 @@ class StorefrontCartController extends Controller
         } catch (DomainException $exception) {
             return response()->json(['ok' => false, 'reply' => $exception->getMessage(), ...$this->payload($cart, $sessionId)], 422);
         }
+
+        rescue(fn () => $metrics->recordCartAddition($product));
 
         return response()->json(['ok' => true, ...$this->format($data)]);
     }

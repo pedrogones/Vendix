@@ -555,6 +555,14 @@ document.addEventListener('DOMContentLoaded', function () {
             pdpImage.append(image);
         }
         pdp.showModal();
+        if (csrfToken) {
+            const url = @json(route('storefront.products.views', ['productId' => 'PRODUCT_ID']));
+            fetch(url.replace('PRODUCT_ID', product.dataset.productId), {
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': csrfToken },
+                keepalive: true,
+            }).catch(() => {});
+        }
     }
 
     document.querySelectorAll('[data-product-details]').forEach(function (button) {

@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\SaleItem;
 use App\Services\Reports\SalesActivityService;
+use App\Services\Reports\StorefrontProductReport;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Builder;
@@ -104,6 +105,7 @@ class SalesDashboard extends Page
                 ],
             ],
             'products' => $this->productInsights($items),
+            'storefront' => app(StorefrontProductReport::class)->rankings($start, $today),
             'stock' => [
                 'low' => $lowStockList,
                 'high' => $highStockList,

@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Clients;
 use App\Filament\Resources\BaseAclResource;
 use App\Filament\Resources\Clients\Pages\ManageClients;
 use App\Models\Client;
+use App\Models\Sale;
 use App\Support\BrMasks;
 use BackedEnum;
 use Filament\Actions\BulkActionGroup;
@@ -22,7 +23,6 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Infolists\Components\IconEntry;
 use Filament\Infolists\Components\TextEntry;
-use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
@@ -30,7 +30,6 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\TrashedFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Validation\Rule;
 
 class ClientResource extends BaseAclResource
@@ -125,14 +124,43 @@ class ClientResource extends BaseAclResource
     public static function table(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query
+                ->select('clients.*')
+                ->addSelect(['purchase_net' => Sale::netReceivedQuery(
+                    Sale::query()->paidPurchases()->whereColumn('sales.client_id', 'clients.id'),
+                )])
+                ->withCount('purchases')
+                ->withMax('purchases as last_purchase_at', 'confirmed_at'))
             ->recordTitleAttribute('cpf')
             ->columns([
                 TextColumn::make('user.name')
-                    ->label('Usuário')
+                    ->label('Cliente')
+                    ->placeholder('Sem nome cadastrado')
                     ->searchable(),
                 TextColumn::make('cpf')
                     ->searchable()
                     ->formatStateUsing(fn (?string $state) => BrMasks::formatCpf($state)),
+                TextColumn::make('purchases_count')
+                    ->label('Compras pagas')
+                    ->numeric()
+                    ->sortable(),
+                TextColumn::make('purchase_net')
+                    ->label('Total líquido')
+                    ->money('BRL', locale: 'pt_BR')
+                    ->sortable(),
+                TextColumn::make('last_purchase_at')
+                    ->label('Última compra')
+                    ->dateTime('d/m/Y', timezone: config('app.business_timezone'))
+                    ->placeholder('Sem compras')
+                    ->sortable(),
+                TextColumn::make('average_purchase')
+                    ->label('Ticket médio')
+                    ->state(fn (Client $record): ?float => $record->purchases_count > 0
+                        ? (float) $record->purchase_net / $record->purchases_count
+                        : null)
+                    ->money('BRL', locale: 'pt_BR')
+                    ->placeholder('Sem compras')
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('email')
                     ->label('E-mail')
                     ->searchable(),

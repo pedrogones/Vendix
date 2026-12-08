@@ -35,5 +35,9 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute((int) config('services.chatbot.order_status_rate_limit_per_minute', 20))
                 ->by((tenant('id') ?? 'legacy').':'.$request->ip());
         });
+
+        RateLimiter::for('storefront-views', function (Request $request) {
+            return Limit::perMinute(60)->by((tenant('id') ?? 'legacy').':'.$request->ip());
+        });
     }
 }
