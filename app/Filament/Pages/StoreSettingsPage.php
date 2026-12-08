@@ -6,6 +6,7 @@ use App\Models\StorefrontBanner;
 use App\Services\Storefront\StoreSettingsService;
 use App\Support\BrMasks;
 use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Textarea;
@@ -137,11 +138,38 @@ class StoreSettingsPage extends Page implements HasForms
                             ->storeFiles(false)
                             ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
                             ->columnSpanFull(),
-                        TextInput::make('banner_title')->label('Título')->maxLength(80),
-                        TextInput::make('banner_link')->label('Link')->maxLength(240)->placeholder('#catalogo'),
-                        TextInput::make('banner_subtitle')->label('Subtítulo')->maxLength(180)->columnSpanFull(),
+                        ...$this->bannerFields(),
                     ]),
             ]);
+    }
+
+    private function bannerFields(): array
+    {
+        return [
+            TextInput::make('title')->label('Título')->maxLength(80),
+            Toggle::make('show_title')->label('Exibir título sobre a imagem')->inline(false)->default(false),
+            TextInput::make('subtitle')->label('Subtítulo')->maxLength(180)->columnSpanFull(),
+            TextInput::make('link')->label('Link')->maxLength(240)->placeholder('#catalogo'),
+        ];
+    }
+
+    public function editBannerAction(): Action
+    {
+        return Action::make('editBanner')
+            ->modalHeading('Editar banner')
+            ->modalSubmitActionLabel('Salvar alterações')
+            ->schema($this->bannerFields())
+            ->fillForm(function (array $arguments): array {
+                $this->authorizeEditor();
+                $banner = StorefrontBanner::query()->findOrFail((int) ($arguments['bannerId'] ?? 0));
+
+                return $banner->only(['title', 'subtitle', 'link']) + ['show_title' => $banner->show_title ?? true];
+            })
+            ->action(function (array $arguments, array $data): void {
+                $this->authorizeEditor();
+                app(StoreSettingsService::class)->updateBanner((int) ($arguments['bannerId'] ?? 0), $data);
+                Notification::make()->success()->title('Banner atualizado')->send();
+            });
     }
 
     public function save(StoreSettingsService $settings): void
@@ -160,11 +188,7 @@ class StoreSettingsPage extends Page implements HasForms
         $state = $this->bannerForm->getState();
         $image = $this->uploaded($state['banner_image'] ?? null);
         abort_unless($image instanceof TemporaryUploadedFile, 422);
-        $settings->addBanner($image, [
-            'title' => $state['banner_title'] ?? null,
-            'subtitle' => $state['banner_subtitle'] ?? null,
-            'link' => $state['banner_link'] ?? null,
-        ]);
+        $settings->addBanner($image, $state);
         $this->bannerForm->fill([]);
         Notification::make()->success()->title('Banner publicado')->send();
     }

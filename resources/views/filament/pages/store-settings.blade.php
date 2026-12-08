@@ -22,6 +22,7 @@
                 padding: 10px 12px;
                 font-size: 13px;
             }
+            .store-banner__actions { display: flex; flex-wrap: wrap; gap: 6px; }
             .store-logo-preview {
                 display: block;
                 width: 80px !important;
@@ -48,13 +49,18 @@
         <h2 class="fi-section-header-heading" style="font-size: 1rem; font-weight: 600; margin-bottom: .75rem;">Banners da vitrine</h2>
         <div class="store-banners">
             @forelse ($banners as $banner)
-                <article class="store-banner">
+                <article class="store-banner" wire:key="banner-{{ $banner->id }}">
                     <img src="{{ $banner->imageUrl() }}" alt="">
                     <div class="store-banner__row">
                         <span>{{ $banner->title ?: 'Sem título' }}</span>
-                        <x-filament::button color="danger" size="sm" wire:click="removeBanner({{ $banner->id }})" type="button">
-                            Remover
-                        </x-filament::button>
+                        <div class="store-banner__actions">
+                            <x-filament::button color="gray" size="sm" wire:click="mountAction('editBanner', { bannerId: {{ $banner->id }} })" type="button">
+                                Editar
+                            </x-filament::button>
+                            <x-filament::button color="danger" size="sm" wire:click="removeBanner({{ $banner->id }})" type="button">
+                                Remover
+                            </x-filament::button>
+                        </div>
                     </div>
                 </article>
             @empty

@@ -1,28 +1,24 @@
 @if ($banners->isNotEmpty())
-    <section class="banners" id="top" aria-label="Campanhas da loja">
+    <section class="banners wrap" id="top" aria-label="Campanhas da loja">
         <h1 class="sr-only">{{ $company['name'] }}</h1>
         <div class="banners__track" id="banners-track">
             @foreach ($banners as $banner)
+                @php($visibleTitle = ($banner->show_title ?? true) ? $banner->title : null)
                 <a class="banner" href="{{ $banner->href() }}">
-                    <img class="banner__image" src="{{ $banner->imageUrl() }}" alt="{{ $banner->title || $banner->subtitle ? '' : 'Campanha '.$loop->iteration.' de '.$company['name'] }}"
+                    <img class="banner__image" src="{{ $banner->imageUrl() }}"
+                        alt="{{ $visibleTitle || $banner->subtitle ? '' : ($banner->title ?: 'Campanha '.$loop->iteration.' de '.$company['name']) }}"
                         @if ($loop->first) fetchpriority="high" @else loading="lazy" @endif decoding="async">
-                    @if ($banner->title || $banner->subtitle)
+                    @if ($visibleTitle || $banner->subtitle)
                         <div class="banner__caption">
-                            <div class="banner__copy">
-                                @if ($banner->title)<strong>{{ $banner->title }}</strong>@endif
-                                @if ($banner->subtitle)<p>{{ $banner->subtitle }}</p>@endif
-                            </div>
-                            <span class="banner__link">
-                                {{ $banner->href() === '#catalogo' ? 'Ver catálogo' : 'Ver campanha' }}
-                                <x-storefront-icon name="arrow" />
-                            </span>
+                            @if ($visibleTitle)<strong>{{ $visibleTitle }}</strong>@endif
+                            @if ($banner->subtitle)<p>{{ $banner->subtitle }}</p>@endif
                         </div>
                     @endif
                 </a>
             @endforeach
         </div>
         @if ($banners->count() > 1 && ! $preview)
-            <div class="banners__controls wrap" id="banners-controls" hidden>
+            <div class="banners__controls" id="banners-controls" hidden>
                 <div class="banners__thumbnails" role="group" aria-label="Escolher campanha">
                     @foreach ($banners as $banner)
                         <button type="button" class="banners__thumbnail" data-banner-index="{{ $loop->index }}"

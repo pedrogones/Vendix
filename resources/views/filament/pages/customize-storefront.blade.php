@@ -107,16 +107,6 @@
                         <input type="color" wire:model="theme.{{ $key }}" aria-label="{{ $label }}">
                     </label>
                 @endforeach
-                <div class="storefront-editor__banner-color" x-data>
-                    <label>
-                        Fundo da legenda do banner
-                        <input type="color" value="#FFFFFF"
-                            x-bind:value="$wire.theme.banner_background || '#FFFFFF'"
-                            x-on:input="$wire.$set('theme.banner_background', $event.target.value, false)">
-                    </label>
-                    <button type="button" x-cloak x-show="$wire.theme.banner_background"
-                        x-on:click="$wire.$set('theme.banner_background', null, false)">Usar fundo padrão</button>
-                </div>
                 <label>
                     Tipografia
                     <select wire:model="theme.typeface">

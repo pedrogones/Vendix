@@ -21,10 +21,6 @@
             --folha: {{ $theme['primary'] }};
             --citrico: {{ $theme['accent'] }};
             --hero: {{ $heroColor }};
-            @if ($theme['banner_background'] ?? null)
-                --banner-background: {{ $theme['banner_background'] }};
-                --banner-foreground: {{ \App\Services\Storefront\ThemeSettings::bannerTextColor($theme['banner_background']) }};
-            @endif
         }
         body[data-typeface="editorial"] { --fonte-titulo: Fraunces, Georgia, serif; }
         body[data-typeface="classic"] { --fonte-titulo: Georgia, serif; }
