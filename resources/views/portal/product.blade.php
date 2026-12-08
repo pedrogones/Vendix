@@ -4,8 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#f9f7f1" />
-    <title>Vendix | Do balcão à loja online</title>
-    <meta name="description" content="Venda no balcão e receba pedidos online. Gerencie PDV, estoque, caixa, vitrine e várias lojas com o Vendix." />
+    <title>Vendix | Abra sua loja online</title>
+    <meta name="description" content="Abra sua loja online com o Vendix. Cuidamos da plataforma para você vender no balcão, gerenciar seu estoque e receber pedidos pela vitrine." />
     <link rel="icon" href="{{ asset_('assets/brand/logo-c.png') }}" type="image/png" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -47,9 +47,8 @@
             <img class="hero__image" src="{{ asset('assets/brand/central-shopkeeper.jpg') }}" alt="" width="1536" height="1024" fetchpriority="high">
             <div class="wrap hero__inner">
                 <div class="hero__copy">
-                    <p class="kicker">Motor Central Vendix</p>
-                    <h1 id="hero-title">Do balcão<br>à loja <em>online.</em></h1>
-                    <p class="lead">Venda no balcão, controle seu estoque e receba pedidos na sua vitrine online. Gerencie cada loja em um só lugar.</p>
+                    <h1 id="hero-title">Abra sua loja <em>online</em> com o Vendix</h1>
+                    <p class="lead">Cuidamos da plataforma. Você vende no balcão, gerencia seu estoque e recebe pedidos na sua vitrine online.</p>
                     <div class="btn-row">
                         <a class="btn btn--gold" href="{{ $contactChat }}" target="_blank" rel="noopener">Quero abrir uma loja <x-storefront-icon name="arrow" /></a>
                         <a class="btn btn--outline" href="{{ $pilotUrl }}">Ver loja piloto <x-storefront-icon name="arrow" /></a>
@@ -78,8 +77,8 @@
                     </article>
                     <article class="feature feature--central">
                         <span class="feature__icon"><x-storefront-icon name="home" /></span>
-                        <h3>Gestão de várias lojas</h3>
-                        <p>Cadastre e acompanhe suas lojas na Central. Cada unidade tem seu subdomínio, painel e banco de dados.</p>
+                        <h3>Hospedagem e manutenção</h3>
+                        <p>A equipe Vendix cadastra sua loja no Motor Central e cuida da hospedagem e das atualizações. Sua equipe acessa o painel da loja.</p>
                     </article>
                 </div>
             </div>
@@ -112,7 +111,7 @@
             <div class="wrap">
                 <div class="section__head section__head--split">
                     <h2 id="plans-title">Planos Vendix</h2>
-                    <p class="lead">Veja o que cada pacote inclui. A contratação e o valor são combinados com nossa equipe.</p>
+                    <p class="lead">Conheça os planos para operar sua loja com a plataforma gerenciada pela equipe Vendix. Consulte a gente para combinar a contratação e o valor.</p>
                 </div>
                 <div class="plans">
                     @forelse ($plans as $plan)
@@ -127,7 +126,7 @@
                                 @endforeach
                             </ul>
                             <p class="plan__price">{{ $plan->price_label }}</p>
-                            <a class="btn {{ $loop->index === 1 ? 'btn--dark' : 'btn--outline' }}" href="{{ $planChat($plan) }}" target="_blank" rel="noopener">Quero esse pacote <x-storefront-icon name="arrow" /></a>
+                            <a class="btn {{ $loop->index === 1 ? 'btn--dark' : 'btn--outline' }}" href="{{ $planChat($plan) }}" target="_blank" rel="noopener">Tenho interesse neste plano <x-storefront-icon name="arrow" /></a>
                         </article>
                     @empty
                         <div class="plans__empty">
@@ -150,6 +149,13 @@
                 </div>
             </div>
         </section>
+
+        <section id="open-source" class="section" aria-labelledby="open-source-title" tabindex="-1">
+            <div class="wrap contact__inner">
+                <h2 id="open-source-title">Vendix Open Source</h2>
+                <p class="lead">Estamos avaliando uma edição para agências e equipes técnicas instalarem, adaptarem e operarem o Vendix em infraestrutura própria, com serviços opcionais de implantação e suporte.</p>
+            </div>
+        </section>
     </main>
 
     <footer class="site-footer">
@@ -157,6 +163,7 @@
             <span>© {{ date('Y') }} Vendix</span>
             <nav aria-label="Links do rodapé">
                 <a href="{{ $pilotUrl }}">Loja piloto</a>
+                <a href="#open-source">Open Source</a>
                 <a href="{{ $centralLogin }}">Entrar na Central</a>
             </nav>
         </div>

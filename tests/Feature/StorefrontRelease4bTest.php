@@ -42,6 +42,7 @@ class StorefrontRelease4bTest extends TestCase
         config(['app.company.phone' => '11988887777']);
 
         $this->get('/')->assertOk()
+            ->assertSeeInOrder(['Abra sua loja', 'Vendix Open Source'])
             ->assertSee('Como funciona')
             ->assertSee('Planos Vendix')
             ->assertSee('Como sua loja entra no ar')
@@ -49,7 +50,7 @@ class StorefrontRelease4bTest extends TestCase
             ->assertSee('Sob consulta')
             ->assertSee('Quero abrir uma loja')
             ->assertSee('https://wa.me/5511988887777', false)
-            ->assertSee(rawurlencode('Quero contratar o Motor Central e abrir uma loja.'), false);
+            ->assertSee(rawurlencode('Quero abrir minha loja com o Vendix.'), false);
         $this->assertGreaterThanOrEqual(3, PlatformPlan::query()->count());
     }
 

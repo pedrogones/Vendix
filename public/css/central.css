@@ -107,11 +107,9 @@ img { display: block; max-width: 100%; }
     padding-block: 4rem;
 }
 .hero__copy { width: min(100%, 42rem); }
-.kicker { margin: 0 0 1.15rem; font-size: .75rem; font-weight: 800; letter-spacing: .15em; text-transform: uppercase; }
-.hero .kicker { color: var(--gold); }
 h1, h2, h3 { margin: 0; }
 .hero h1 {
-    font-size: clamp(4.2rem, 7.1vw, 7.2rem);
+    font-size: clamp(3.75rem, 6.4vw, 6.4rem);
     font-weight: 800;
     line-height: .98;
     letter-spacing: -.085em;
@@ -245,7 +243,7 @@ h1, h2, h3 { margin: 0; }
         padding-top: 3rem;
         padding-bottom: clamp(15rem, 67vw, 25rem);
     }
-    .hero h1 { font-size: clamp(3.35rem, 10vw, 5.1rem); }
+    .hero h1 { font-size: clamp(2.75rem, 9.5vw, 5.1rem); }
     .hero .lead { margin-top: 1.05rem; }
     .section__head--split, .contact__inner, .onboarding { grid-template-columns: 1fr; }
     .feature { min-height: auto; }
