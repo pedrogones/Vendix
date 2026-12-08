@@ -125,7 +125,7 @@ class StoreSettingsPage extends Page implements HasForms
             ->statePath('bannerData')
             ->components([
                 Section::make('Novo banner')
-                    ->description('Até 5 artes. Use imagens de 1600 × 600 px. O título e o subtítulo opcionais aparecem abaixo da arte.')
+                    ->description('Até 5 artes. Use imagens horizontais e mantenha os elementos importantes perto do centro. Título e subtítulo são opcionais.')
                     ->columns(2)
                     ->components([
                         FileUpload::make('banner_image')

@@ -136,8 +136,10 @@ class StorefrontRelease4bTest extends TestCase
         ]);
 
         $this->get(route('vitrine.preview'))->assertOk()
-            ->assertSeeInOrder(['class="banner__image"', 'class="banner__caption"', 'class="banners__controls"'], false)
+            ->assertSeeInOrder(['class="banner__image"', 'class="banner__caption"', 'id="banners-controls"'], false)
             ->assertSeeInOrder(['Campanha Roxo', 'Campanha secundária'])
+            ->assertSee('data-banner-index="1"', false)
+            ->assertSee('Ver catálogo')
             ->assertSee('Próxima campanha')
             ->assertSee('Pausar carrossel')
             ->assertSee('1 / 2')

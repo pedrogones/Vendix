@@ -153,18 +153,23 @@ document.addEventListener('DOMContentLoaded', function () {
         const rotation = document.getElementById('banners-rotation');
         const pauseIcon = rotation.querySelector('[data-banner-pause]');
         const playIcon = rotation.querySelector('[data-banner-play]');
+        const thumbnails = Array.from(bannerControls.querySelectorAll('[data-banner-index]'));
         const pointerHover = window.matchMedia('(hover: hover)');
         const slideCount = track.children.length;
-        const currentSlide = () => Math.min(slideCount - 1, Math.round(track.scrollLeft / track.clientWidth));
+        const currentSlide = () => Math.min(slideCount - 1, Math.max(0, Math.round(track.scrollLeft / Math.max(1, track.clientWidth))));
         let autoAdvance = !motion.matches;
         let inView = false;
         let timer;
+
+        function goToBanner(index, behavior = scrollBehavior()) {
+            track.scrollTo({ left: index * track.clientWidth, behavior });
+        }
 
         function stepBanner(direction) {
             const current = currentSlide();
             const next = (current + direction + slideCount) % slideCount;
             const wraps = Math.abs(next - current) > 1;
-            track.scrollTo({ left: next * track.clientWidth, behavior: wraps ? 'instant' : scrollBehavior() });
+            goToBanner(next, wraps ? 'instant' : scrollBehavior());
         }
 
         function scheduleBanner() {
@@ -201,9 +206,22 @@ document.addEventListener('DOMContentLoaded', function () {
                 scheduleBanner();
             });
         });
+        thumbnails.forEach(function (thumbnail, index) {
+            thumbnail.addEventListener('click', function () {
+                goToBanner(index);
+                scheduleBanner();
+            });
+        });
         track.addEventListener('scroll', function () {
-            const label = (currentSlide() + 1) + ' / ' + slideCount;
-            if (position.textContent !== label) position.textContent = label;
+            const current = currentSlide();
+            const label = (current + 1) + ' / ' + slideCount;
+            if (position.textContent !== label) {
+                position.textContent = label;
+                thumbnails.forEach(function (thumbnail, index) {
+                    if (index === current) thumbnail.setAttribute('aria-current', 'true');
+                    else thumbnail.removeAttribute('aria-current');
+                });
+            }
             scheduleBanner();
         }, { passive: true });
         carousel.addEventListener('mouseenter', scheduleBanner);

@@ -1,5 +1,5 @@
 @if ($banners->isNotEmpty())
-    <section class="banners wrap" id="top" aria-label="Campanhas da loja">
+    <section class="banners" id="top" aria-label="Campanhas da loja">
         <h1 class="sr-only">{{ $company['name'] }}</h1>
         <div class="banners__track" id="banners-track">
             @foreach ($banners as $banner)
@@ -12,21 +12,35 @@
                                 @if ($banner->title)<strong>{{ $banner->title }}</strong>@endif
                                 @if ($banner->subtitle)<p>{{ $banner->subtitle }}</p>@endif
                             </div>
-                            <span class="banner__link">Ver campanha <x-storefront-icon name="arrow" /></span>
+                            <span class="banner__link">
+                                {{ $banner->href() === '#catalogo' ? 'Ver catálogo' : 'Ver campanha' }}
+                                <x-storefront-icon name="arrow" />
+                            </span>
                         </div>
                     @endif
                 </a>
             @endforeach
         </div>
         @if ($banners->count() > 1 && ! $preview)
-            <div class="banners__controls" id="banners-controls" hidden>
-                <button type="button" class="icon-btn" id="banners-rotation" aria-controls="banners-track" aria-label="Pausar carrossel">
-                    <x-storefront-icon name="pause" data-banner-pause />
-                    <x-storefront-icon name="play" data-banner-play hidden />
-                </button>
-                <button type="button" class="icon-btn" data-banner-step="-1" aria-controls="banners-track" aria-label="Campanha anterior"><x-storefront-icon name="previous" /></button>
-                <span id="banners-position" aria-live="off">1 / {{ $banners->count() }}</span>
-                <button type="button" class="icon-btn" data-banner-step="1" aria-controls="banners-track" aria-label="Próxima campanha"><x-storefront-icon name="next" /></button>
+            <div class="banners__controls wrap" id="banners-controls" hidden>
+                <div class="banners__thumbnails" role="group" aria-label="Escolher campanha">
+                    @foreach ($banners as $banner)
+                        <button type="button" class="banners__thumbnail" data-banner-index="{{ $loop->index }}"
+                            aria-controls="banners-track" aria-label="{{ $banner->title ?: 'Campanha '.$loop->iteration }}"
+                            @if ($loop->first) aria-current="true" @endif>
+                            <img src="{{ $banner->imageUrl() }}" alt="" loading="lazy" decoding="async">
+                        </button>
+                    @endforeach
+                </div>
+                <div class="banners__buttons" role="group" aria-label="Controles do carrossel">
+                    <button type="button" class="icon-btn" data-banner-step="-1" aria-controls="banners-track" aria-label="Campanha anterior"><x-storefront-icon name="previous" /></button>
+                    <button type="button" class="icon-btn" id="banners-rotation" aria-controls="banners-track" aria-label="Pausar carrossel">
+                        <x-storefront-icon name="pause" data-banner-pause />
+                        <x-storefront-icon name="play" data-banner-play hidden />
+                    </button>
+                    <button type="button" class="icon-btn" data-banner-step="1" aria-controls="banners-track" aria-label="Próxima campanha"><x-storefront-icon name="next" /></button>
+                </div>
+                <span class="sr-only" id="banners-position" aria-live="off">1 / {{ $banners->count() }}</span>
             </div>
         @endif
     </section>
