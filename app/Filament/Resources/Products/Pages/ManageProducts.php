@@ -5,6 +5,9 @@ namespace App\Filament\Resources\Products\Pages;
 use App\Filament\Resources\Products\ProductResource;
 use App\Models\Product;
 use App\Services\Archives\ArchiveUploadService;
+use App\Services\Products\GeminiLookupUnavailable;
+use App\Services\Products\GeminiProductLookup;
+use App\Services\Products\Gtin;
 use App\Services\Products\ProductLookupService;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
@@ -13,6 +16,7 @@ use Filament\Resources\Pages\ManageRecords;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
@@ -21,6 +25,9 @@ class ManageProducts extends ManageRecords
     protected static string $resource = ProductResource::class;
 
     protected ?Product $editingProduct = null;
+
+    #[Locked]
+    public ?array $geminiLookup = null;
 
     protected function getHeaderActions(): array
     {
@@ -75,7 +82,8 @@ class ManageProducts extends ManageRecords
                 ->label('Escanear código')
                 ->icon('heroicon-o-qr-code')
                 ->modalHeading('Escanear produto')
-                ->modalContent(view('filament.products.scan-product'))
+                ->mountUsing(fn () => $this->geminiLookup = null)
+                ->modalContent(fn () => view('filament.products.scan-product', ['geminiLookup' => $this->geminiLookup]))
                 ->modalSubmitAction(false)
                 ->modalCancelActionLabel('Fechar'),
 
@@ -140,6 +148,8 @@ class ManageProducts extends ManageRecords
     #[On('barcodeScanned')]
     public function barcodeScanned(string $code): void
     {
+        $this->geminiLookup = null;
+
         try {
             $code = $this->normalizeCode($code);
 
@@ -209,13 +219,27 @@ class ManageProducts extends ManageRecords
         $lookup = app(ProductLookupService::class)->lookup($code);
 
         if (! $lookup) {
+            $message = 'Produto não encontrado';
+
+            try {
+                $this->geminiLookup = app(GeminiProductLookup::class)->lookup($code);
+            } catch (GeminiLookupUnavailable) {
+                $message = 'Consulta pelo Gemini indisponível';
+            }
+
+            if ($this->geminiLookup) {
+                $this->dispatch('qr:result', found: true, message: 'Referência encontrada no Gemini.');
+
+                return;
+            }
+
             Notification::make()
-                ->title('Produto não encontrado')
+                ->title($message)
                 ->body("Código: {$code}")
                 ->warning()
                 ->send();
 
-            $this->dispatch('qr:result', found: false, message: 'Produto não encontrado. Tente novamente ou cadastre manualmente.');
+            $this->dispatch('qr:result', found: false, message: "{$message}. Tente novamente ou cadastre manualmente.");
 
             return;
         }
@@ -244,6 +268,18 @@ class ManageProducts extends ManageRecords
         ]);
     }
 
+    public function registerScannedProduct(): void
+    {
+        if ($this->geminiLookup === null || ! ProductResource::canCreate()) {
+            return;
+        }
+
+        $barcode = $this->geminiLookup['barcode'];
+        $this->geminiLookup = null;
+
+        $this->replaceMountedAction('create', arguments: ['barcode' => $barcode]);
+    }
+
     private function detectBarcodeType(string $code): string
     {
         $code = trim($code);
@@ -256,7 +292,7 @@ class ManageProducts extends ManageRecords
             return 'qr_url';
         }
 
-        if ($this->isValidGtin($code)) {
+        if (Gtin::isValid($code)) {
             return 'gtin';
         }
 
@@ -384,28 +420,6 @@ class ManageProducts extends ManageRecords
         $data['external_data'] = $payload['raw'] ?? $payload;
 
         return $data;
-    }
-
-    private function isValidGtin(string $code): bool
-    {
-        if (! preg_match('/^\d{8}$|^\d{12}$|^\d{13}$|^\d{14}$/', $code)) {
-            return false;
-        }
-
-        $digits = array_map('intval', str_split($code));
-        $checkDigit = array_pop($digits);
-
-        $sum = 0;
-        $weight = 3;
-
-        for ($i = count($digits) - 1; $i >= 0; $i--) {
-            $sum += $digits[$i] * $weight;
-            $weight = $weight === 3 ? 1 : 3;
-        }
-
-        $calculated = (10 - ($sum % 10)) % 10;
-
-        return $checkDigit === $calculated;
     }
 
     private function findProductByAnyCode(string $code): ?Product

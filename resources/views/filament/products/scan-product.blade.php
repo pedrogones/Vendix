@@ -257,6 +257,40 @@
         </span>
     </div>
 
+    @if ($geminiLookup)
+        <x-filament::section>
+            <x-slot name="heading">Referência encontrada no Gemini</x-slot>
+
+            <p class="whitespace-pre-line wrap-anywhere">{{ $geminiLookup['text'] }}</p>
+
+            <ul class="mt-3 space-y-1 text-sm" aria-label="Fontes da consulta">
+                @foreach ($geminiLookup['sources'] as $source)
+                    <li>
+                        <a class="underline" href="{{ $source['url'] }}" target="_blank" rel="noopener noreferrer">
+                            {{ $source['title'] }}
+                        </a>
+                    </li>
+                @endforeach
+            </ul>
+
+            @if ($geminiLookup['search_suggestions'])
+                <iframe
+                    class="mt-3 w-full border-0"
+                    height="94"
+                    title="Sugestões de pesquisa do Google"
+                    sandbox="allow-popups allow-popups-to-escape-sandbox"
+                    srcdoc="<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width'><meta http-equiv='Content-Security-Policy' content=&quot;default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; base-uri 'none'&quot;><base target='_blank'>{{ $geminiLookup['search_suggestions'] }}"
+                ></iframe>
+            @endif
+
+            @if (\App\Filament\Resources\Products\ProductResource::canCreate())
+                <x-filament::button class="mt-3" type="button" wire:click="registerScannedProduct" wire:loading.attr="disabled">
+                    Abrir cadastro manual
+                </x-filament::button>
+            @endif
+        </x-filament::section>
+    @endif
+
     <div
         x-show="tab === 'camera'"
         x-transition.opacity.duration.200ms

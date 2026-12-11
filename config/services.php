@@ -41,6 +41,11 @@ return [
         'url' => env('BLUESOFT_API_URL', 'https://cosmos.bluesoft.com.br/api'),
     ],
 
+    'product_lookup_gemini' => [
+        'api_key' => env('GEMINI_PRODUCT_LOOKUP_API_KEY'),
+        'model' => env('GEMINI_PRODUCT_LOOKUP_MODEL', 'gemini-3.5-flash-lite'),
+    ],
+
     'chatbot' => [
         'rate_limit_per_minute' => env('CHATBOT_RATE_LIMIT_PER_MINUTE', 30),
         'order_status_rate_limit_per_minute' => env('CHATBOT_ORDER_STATUS_RATE_LIMIT_PER_MINUTE', 20),

@@ -33,10 +33,14 @@ class ProductLookupConfigurationTest extends TestCase
 
     public function test_product_not_found_still_returns_null(): void
     {
-        config(['services.bluesoft.url' => 'https://cosmos.example/api']);
+        config([
+            'services.bluesoft.url' => 'https://cosmos.example/api',
+            'services.bluesoft.token' => 'test-token',
+        ]);
         Http::preventStrayRequests();
         Http::fake(['https://cosmos.example/api/gtins/7891910000197.json' => Http::response([], 404)]);
 
         $this->assertNull(app(ProductLookupService::class)->lookup('7891910000197'));
+        Http::assertSentCount(1);
     }
 }
