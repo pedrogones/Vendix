@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Services\Ai\GeminiCredentials;
 use Carbon\Carbon;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -16,6 +17,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(\App\Services\Cart\CartService::class);
+        $this->app->scoped(GeminiCredentials::class);
     }
 
     /**

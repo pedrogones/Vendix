@@ -2,19 +2,22 @@
 
 namespace App\Services\Chatbot;
 
+use App\Services\Ai\GeminiCredentials;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 class ReplySuggestionService
 {
+    public function __construct(private GeminiCredentials $credentials) {}
+
     public function enhance(string $intent, string $message, array $context = [], ?string $sessionId = null): string
     {
         if (! $this->enabled()) {
             return $message;
         }
 
-        $apiKey = (string) config('services.gemini.api_key', '');
+        $apiKey = $this->credentials->key();
 
         if ($apiKey === '' || $this->isInCooldown()) {
             return $message;
@@ -38,7 +41,9 @@ class ReplySuggestionService
             try {
                 $response = Http::timeout(12)
                     ->acceptJson()
-                    ->post($endpoint . '?key=' . $apiKey, [
+                    ->withHeaders(['x-goog-api-key' => $apiKey])
+                    ->withOptions(['allow_redirects' => false])
+                    ->post($endpoint, [
                         'contents' => [
                             [
                                 'role' => 'user',
@@ -90,7 +95,7 @@ class ReplySuggestionService
                     'session_id' => $sessionId,
                     'intent' => $intent,
                     'model' => $model,
-                    'message' => $exception->getMessage(),
+                    'exception' => $exception::class,
                 ]);
 
                 return $message;

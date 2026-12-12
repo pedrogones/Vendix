@@ -25,7 +25,10 @@ class ResolveStore
         }
 
         $domain = Domain::query()->with('tenant')->where('domain', $host)->first();
-        abort_unless($domain?->tenant?->status === Store::ACTIVE, 404);
+        if ($domain?->tenant?->status !== Store::ACTIVE) {
+            $request->attributes->set('store_unavailable', true);
+            abort(404);
+        }
 
         try {
             tenancy()->initialize($domain->tenant);

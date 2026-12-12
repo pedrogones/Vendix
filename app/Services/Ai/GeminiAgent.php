@@ -4,7 +4,7 @@ namespace App\Services\Ai;
 
 class GeminiAgent
 {
-    public function __construct(private GeminiStructuredClient $client) {}
+    public function __construct(private GeminiStructuredClient $client, private GeminiCredentials $credentials) {}
 
     public function configured(AgentContext $context): bool
     {
@@ -24,13 +24,12 @@ class GeminiAgent
     public function apiKey(AgentContext $context): string
     {
         $specific = match ($context) {
-            AgentContext::StorefrontShopper => config('services.storefront_agent.api_key'),
-            AgentContext::StoreOperator => config('services.store_assistant.api_key'),
-            AgentContext::StorefrontTheme => config('services.storefront_theme.api_key'),
-            AgentContext::StoryPost => config('services.store_assistant.api_key'),
+            AgentContext::StorefrontShopper => 'services.storefront_agent.api_key',
+            AgentContext::StoreOperator, AgentContext::StoryPost => 'services.store_assistant.api_key',
+            AgentContext::StorefrontTheme => 'services.storefront_theme.api_key',
         };
 
-        return trim((string) ($specific ?: config('services.gemini.api_key')));
+        return $this->credentials->key($specific);
     }
 
     public function model(AgentContext $context): string

@@ -7,6 +7,8 @@ use RuntimeException;
 
 class GeminiStoryImage
 {
+    public function __construct(private GeminiCredentials $credentials) {}
+
     public function configured(): bool
     {
         return $this->apiKey() !== '' && preg_match('/\Agemini-[a-z0-9.-]+\z/', $this->model()) === 1;
@@ -74,9 +76,7 @@ class GeminiStoryImage
 
     private function apiKey(): string
     {
-        $specific = config('services.store_assistant.api_key');
-
-        return trim((string) ($specific ?: config('services.gemini.api_key')));
+        return $this->credentials->key('services.store_assistant.api_key');
     }
 
     private function model(): string

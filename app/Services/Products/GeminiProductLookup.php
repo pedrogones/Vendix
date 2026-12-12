@@ -2,19 +2,21 @@
 
 namespace App\Services\Products;
 
+use App\Services\Ai\GeminiCredentials;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 
 class GeminiProductLookup
 {
+    public function __construct(private GeminiCredentials $credentials) {}
+
     public function lookup(string $barcode): ?array
     {
         if (! Gtin::isValid($barcode)) {
             return null;
         }
 
-        $key = trim((string) config('services.product_lookup_gemini.api_key'));
-        $key = $key ?: trim((string) config('services.gemini.api_key'));
+        $key = $this->credentials->key('services.product_lookup_gemini.api_key');
         $model = (string) config('services.product_lookup_gemini.model');
 
         if ($key === '') {

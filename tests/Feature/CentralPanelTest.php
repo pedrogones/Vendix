@@ -3,11 +3,17 @@
 namespace Tests\Feature;
 
 use App\Filament\Central\Pages\CentralDashboard;
+use App\Filament\Central\Pages\Integrations;
 use App\Filament\Central\Resources\CentralAdminResource\Pages\ManageCentralAdmins;
 use App\Models\CentralAdmin;
+use App\Models\CentralIntegration;
 use App\Models\SalePayment;
 use App\Models\Store;
 use App\Models\User;
+use App\Services\Ai\AgentContext;
+use App\Services\Ai\GeminiAgent;
+use App\Services\Ai\GeminiCredentials;
+use App\Services\Products\GeminiProductLookup;
 use Carbon\CarbonImmutable;
 use Filament\Facades\Filament;
 use Illuminate\Contracts\Console\Kernel;
@@ -15,9 +21,11 @@ use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Bootstrap\LoadConfiguration;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
@@ -181,6 +189,61 @@ class CentralPanelTest extends TestCase
             ->withSession(['password_hash_central' => $previousHash])
             ->get('http://'.self::HOST.'/central/administradores')
             ->assertRedirect('http://'.self::HOST.'/central/login');
+    }
+
+    public function test_missing_store_has_a_vendix_error_page_linking_back_to_the_central_home(): void
+    {
+        config(['app.url' => 'http://'.self::HOST]);
+
+        $this->get('http://loja-desconhecida.vendix.test/')
+            ->assertNotFound()
+            ->assertSee('Loja indisponível')
+            ->assertSee('href="http://'.self::HOST.'/"', false);
+    }
+
+    public function test_central_gemini_key_is_encrypted_and_shared_by_all_gemini_contexts(): void
+    {
+        $url = 'http://'.self::HOST.'/central/integracoes';
+        config([
+            'services.gemini.api_key' => 'server-fixture-key',
+            'services.storefront_agent.api_key' => 'storefront-fixture-key',
+            'services.product_lookup_gemini.api_key' => 'product-fixture-key',
+        ]);
+
+        $this->get($url)->assertRedirect('http://'.self::HOST.'/central/login');
+        $this->signIn();
+        $this->get($url)->assertOk()->assertSee('Chave compartilhada pelo servidor');
+        $this->assertSame('storefront-fixture-key', app(GeminiAgent::class)->apiKey(AgentContext::StorefrontShopper));
+
+        $fixtureKey = 'central-gemini-fixture-key';
+        $page = Livewire::test(Integrations::class)
+            ->fillForm(['api_key' => $fixtureKey])
+            ->call('save')
+            ->assertHasNoErrors()
+            ->assertSet('data.api_key', null)
+            ->assertDontSee($fixtureKey)
+            ->assertSee('Chave compartilhada pela Central');
+
+        $integration = CentralIntegration::query()->findOrFail('gemini');
+        $this->assertSame($fixtureKey, $integration->api_key);
+        $this->assertNotSame($fixtureKey, $integration->getRawOriginal('api_key'));
+        $this->assertArrayNotHasKey('api_key', $integration->toArray());
+
+        foreach (AgentContext::cases() as $context) {
+            $this->assertSame($fixtureKey, app(GeminiAgent::class)->apiKey($context));
+        }
+
+        Http::preventStrayRequests();
+        Http::fake(['https://generativelanguage.googleapis.com/*' => Http::response([])]);
+        app(GeminiProductLookup::class)->lookup('7896290300011');
+        Http::assertSent(fn (Request $request): bool => $request->hasHeader('x-goog-api-key', $fixtureKey));
+
+        $this->get($url)->assertOk()->assertDontSee($fixtureKey);
+
+        $page->callAction('useEnvironment')->assertHasNoActionErrors();
+        $this->assertNull(CentralIntegration::query()->find('gemini'));
+        $this->assertSame('server-fixture-key', app(GeminiCredentials::class)->key());
+        $this->assertSame('storefront-fixture-key', app(GeminiAgent::class)->apiKey(AgentContext::StorefrontShopper));
     }
 
     private function signIn(): CentralAdmin
