@@ -3,23 +3,23 @@
         display: flex;
         flex-direction: column;
         gap: 1rem;
+        min-width: 0;
+        container-type: inline-size;
     }
 
     .qr-header {
         display: flex;
-        justify-content: space-between;
+        flex-direction: column;
         align-items: flex-start;
-        gap: 1rem;
-    }
-
-    .qr-title {
-        font-size: 0.875rem;
-        font-weight: 600;
-        color: #111827;
+        gap: .75rem;
     }
 
     .qr-tabs {
-        display: inline-flex;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        box-sizing: border-box;
+        width: 100%;
+        max-width: 24rem;
         padding: 4px;
         border-radius: 12px;
         background: #f3f4f6;
@@ -27,7 +27,9 @@
     }
 
     .qr-tab {
-        padding: 8px 14px;
+        min-width: 0;
+        min-height: 2.5rem;
+        padding: .4rem .25rem;
         font-size: 0.875rem;
         font-weight: 500;
         border-radius: 8px;
@@ -43,29 +45,29 @@
         color: #111827;
     }
 
-    .qr-badge {
-        display: inline-flex;
-        align-items: center;
-        gap: .4rem;
-        padding: .2rem .6rem;
-        border-radius: 999px;
-        font-size: .75rem;
-        font-weight: 600;
+    .qr-status {
+        box-sizing: border-box;
+        width: 100%;
+        padding: .625rem .75rem;
+        border-radius: .625rem;
+        font-size: .875rem;
+        line-height: 1.35;
         background: #f3f4f6;
         color: #374151;
+        overflow-wrap: anywhere;
     }
 
-    .qr-badge--primary {
+    .qr-status--primary {
         background: #e0e7ff;
         color: #3730a3;
     }
 
-    .qr-badge--success {
+    .qr-status--success {
         background: #dcfce7;
         color: #166534;
     }
 
-    .qr-badge--danger {
+    .qr-status--danger {
         background: #fee2e2;
         color: #991b1b;
     }
@@ -80,6 +82,8 @@
 
     .qr-control {
         display: flex;
+        flex: 1 1 9rem;
+        min-width: 0;
         flex-direction: column;
         gap: .35rem;
         font-size: .75rem;
@@ -87,7 +91,8 @@
     }
 
     .qr-select {
-        min-width: 180px;
+        min-width: 0;
+        width: 100%;
         border-radius: 10px;
         border: 1px solid #e5e7eb;
         background: #ffffff;
@@ -177,19 +182,40 @@
 
     .qr-actions {
         display: flex;
+        flex-wrap: wrap;
         justify-content: flex-end;
         gap: .5rem;
         margin-top: 1rem;
     }
 
     .qr-manual {
-        display: flex;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
         gap: .75rem;
-        align-items: flex-end;
+        align-items: stretch;
     }
 
-    .qr-input {
-        flex: 1;
+    .qr-manual input {
+        min-width: 0;
+        font-size: 1rem;
+    }
+
+    .qr-reference {
+        overflow-wrap: anywhere;
+    }
+
+    p.qr-reference {
+        white-space: pre-line;
+    }
+
+    @container (max-width: 26rem) {
+        .qr-manual {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .qr-register > button {
+            width: 100%;
+        }
     }
 
     .qr-file {
@@ -199,6 +225,9 @@
     }
 
     .qr-file input[type="file"] {
+        box-sizing: border-box;
+        width: 100%;
+        min-width: 0;
         border-radius: 10px;
         border: 1px solid #e5e7eb;
         background: #ffffff;
@@ -214,56 +243,56 @@
 </style>
 
 <div
-    x-data="qrScanner({ target: 'app.filament.resources.products.pages.manage-products' })"
-    x-init="init()"
+    x-data="qrScanner"
+    x-on:qr:result.window="handleResult($event.detail)"
     class="qr-wrap"
 >
     <div class="qr-header">
-        <div>
-            <div class="qr-title">Escanear produto</div>
+        <div class="qr-tabs" role="group" aria-label="Modo de leitura">
+            <button
+                type="button"
+                class="qr-tab"
+                :class="{ 'active': tab === 'camera' }"
+                :aria-pressed="tab === 'camera'"
+                :disabled="overlay"
+                @click="tab = 'camera'"
+            >
+                Câmera
+            </button>
 
-            <div class="qr-tabs">
-                <button
-                    type="button"
-                    class="qr-tab"
-                    :class="{ 'active': tab === 'camera' }"
-                    @click.prevent="tab = 'camera'"
-                >
-                    Câmera
-                </button>
+            <button
+                type="button"
+                class="qr-tab"
+                :class="{ 'active': tab === 'manual' }"
+                :aria-pressed="tab === 'manual'"
+                :disabled="overlay"
+                @click="tab = 'manual'"
+            >
+                Digitar
+            </button>
 
-                <button
-                    type="button"
-                    class="qr-tab"
-                    :class="{ 'active': tab === 'manual' }"
-                    @click.prevent="tab = 'manual'"
-                >
-                    Digitar
-                </button>
-
-                <button
-                    type="button"
-                    class="qr-tab"
-                    :class="{ 'active': tab === 'file' }"
-                    @click.prevent="tab = 'file'"
-                >
-                    Imagem
-                </button>
-            </div>
+            <button
+                type="button"
+                class="qr-tab"
+                :class="{ 'active': tab === 'file' }"
+                :aria-pressed="tab === 'file'"
+                :disabled="overlay"
+                @click="tab = 'file'"
+            >
+                Imagem
+            </button>
         </div>
 
-        <span class="qr-badge" :class="'qr-badge--' + badgeColor">
-            <span x-text="badgeText"></span>
-        </span>
+        <p class="qr-status" :class="'qr-status--' + statusColor" x-text="statusText" role="status"></p>
     </div>
 
     @if ($geminiLookup)
         <x-filament::section>
-            <x-slot name="heading">Referência encontrada no Gemini</x-slot>
+            <x-slot name="heading">Dados para conferência</x-slot>
 
-            <p class="whitespace-pre-line wrap-anywhere">{{ $geminiLookup['text'] }}</p>
+            <p class="qr-reference">{{ $geminiLookup['text'] }}</p>
 
-            <ul class="mt-3 space-y-1 text-sm" aria-label="Fontes da consulta">
+            <ul class="qr-reference mt-3 space-y-1 text-sm" aria-label="Fontes da consulta">
                 @foreach ($geminiLookup['sources'] as $source)
                     <li>
                         <a class="underline" href="{{ $source['url'] }}" target="_blank" rel="noopener noreferrer">
@@ -282,13 +311,15 @@
                     srcdoc="<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width'><meta http-equiv='Content-Security-Policy' content=&quot;default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; base-uri 'none'&quot;><base target='_blank'>{{ $geminiLookup['search_suggestions'] }}"
                 ></iframe>
             @endif
-
-            @if (\App\Filament\Resources\Products\ProductResource::canCreate())
-                <x-filament::button class="mt-3" type="button" wire:click="registerScannedProduct" wire:loading.attr="disabled">
-                    Abrir cadastro manual
-                </x-filament::button>
-            @endif
         </x-filament::section>
+    @endif
+
+    @if ($canRegisterScannedProduct)
+        <div class="qr-register">
+            <x-filament::button type="button" wire:click="registerScannedProduct" wire:loading.attr="disabled" x-bind:disabled="overlay">
+                Cadastrar manualmente
+            </x-filament::button>
+        </div>
     @endif
 
     <div
@@ -367,7 +398,6 @@
                     </x-filament::button>
                 </div>
 
-                <div class="qr-debug" x-text="helperText"></div>
                 <div data-qr-debug class="qr-debug"></div>
                 <div data-qr-errors class="qr-debug" style="white-space: pre-wrap;"></div>
             </x-filament::section>
@@ -384,13 +414,14 @@
                 <x-slot name="heading">Digitar código</x-slot>
 
                 <div class="qr-manual">
-                    <div class="qr-input">
+                    <x-filament::input.wrapper>
                         <x-filament::input
                             x-model="manualCode"
                             x-on:keydown.enter.prevent="sendManual()"
+                            aria-label="Código de barras ou QR Code"
                             placeholder="Digite ou cole o código"
                         />
-                    </div>
+                    </x-filament::input.wrapper>
 
                     <x-filament::button
                         type="button"
@@ -403,7 +434,6 @@
                     </x-filament::button>
                 </div>
 
-                <div class="qr-debug" x-text="helperText"></div>
                 <div data-qr-debug class="qr-debug"></div>
                 <div data-qr-errors class="qr-debug" style="white-space: pre-wrap;"></div>
             </x-filament::section>
@@ -424,7 +454,6 @@
                     <span class="qr-debug">Selecione uma foto nítida do código.</span>
                 </div>
 
-                <div class="qr-debug" x-text="helperText"></div>
                 <div data-qr-debug class="qr-debug"></div>
                 <div data-qr-errors class="qr-debug" style="white-space: pre-wrap;"></div>
             </x-filament::section>

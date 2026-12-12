@@ -29,6 +29,9 @@ class ManageProducts extends ManageRecords
     #[Locked]
     public ?array $geminiLookup = null;
 
+    #[Locked]
+    public ?string $scannedBarcode = null;
+
     protected function getHeaderActions(): array
     {
         return [
@@ -82,8 +85,11 @@ class ManageProducts extends ManageRecords
                 ->label('Escanear código')
                 ->icon('heroicon-o-qr-code')
                 ->modalHeading('Escanear produto')
-                ->mountUsing(fn () => $this->geminiLookup = null)
-                ->modalContent(fn () => view('filament.products.scan-product', ['geminiLookup' => $this->geminiLookup]))
+                ->mountUsing(fn () => $this->clearScanResult())
+                ->modalContent(fn () => view('filament.products.scan-product', [
+                    'geminiLookup' => $this->geminiLookup,
+                    'canRegisterScannedProduct' => $this->scannedBarcode !== null && ProductResource::canCreate(),
+                ]))
                 ->modalSubmitAction(false)
                 ->modalCancelActionLabel('Fechar'),
 
@@ -148,7 +154,7 @@ class ManageProducts extends ManageRecords
     #[On('barcodeScanned')]
     public function barcodeScanned(string $code): void
     {
-        $this->geminiLookup = null;
+        $this->clearScanResult();
 
         try {
             $code = $this->normalizeCode($code);
@@ -219,12 +225,13 @@ class ManageProducts extends ManageRecords
         $lookup = app(ProductLookupService::class)->lookup($code);
 
         if (! $lookup) {
-            $message = 'Produto não encontrado';
+            $message = 'Produto não encontrado nas fontes consultadas.';
+            $this->scannedBarcode = Gtin::isValid($code) ? $code : null;
 
             try {
                 $this->geminiLookup = app(GeminiProductLookup::class)->lookup($code);
-            } catch (GeminiLookupUnavailable) {
-                $message = 'Consulta pelo Gemini indisponível';
+            } catch (GeminiLookupUnavailable $exception) {
+                $message = $exception->getMessage();
             }
 
             if ($this->geminiLookup) {
@@ -233,13 +240,7 @@ class ManageProducts extends ManageRecords
                 return;
             }
 
-            Notification::make()
-                ->title($message)
-                ->body("Código: {$code}")
-                ->warning()
-                ->send();
-
-            $this->dispatch('qr:result', found: false, message: "{$message}. Tente novamente ou cadastre manualmente.");
+            $this->dispatch('qr:result', found: false, message: $message);
 
             return;
         }
@@ -270,14 +271,20 @@ class ManageProducts extends ManageRecords
 
     public function registerScannedProduct(): void
     {
-        if ($this->geminiLookup === null || ! ProductResource::canCreate()) {
+        $barcode = $this->scannedBarcode;
+
+        if ($barcode === null || ! ProductResource::canCreate()) {
             return;
         }
 
-        $barcode = $this->geminiLookup['barcode'];
-        $this->geminiLookup = null;
-
+        $this->clearScanResult();
         $this->replaceMountedAction('create', arguments: ['barcode' => $barcode]);
+    }
+
+    private function clearScanResult(): void
+    {
+        $this->geminiLookup = null;
+        $this->scannedBarcode = null;
     }
 
     private function detectBarcodeType(string $code): string

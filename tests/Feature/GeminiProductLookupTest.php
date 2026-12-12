@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Filament\Resources\Products\Pages\ManageProducts;
 use App\Models\Product;
 use App\Models\User;
+use App\Services\Products\GeminiLookupUnavailable;
 use App\Services\Products\GeminiProductLookup;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -18,7 +19,7 @@ class GeminiProductLookupTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const BARCODE = '7894900011517';
+    private const BARCODE = '7896290300011';
 
     private const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent';
 
@@ -48,7 +49,10 @@ class GeminiProductLookupTest extends TestCase
         Http::fake([
             'https://cosmos.example/api/gtins/'.self::BARCODE.'.json' => Http::failedConnection(),
             self::GEMINI_URL => Http::sequence()
-                ->push($this->reply('GTIN '.self::BARCODE.' — Refrigerante Coca-Cola Original 2 L'))
+                ->push($this->reply('GTIN: '.self::BARCODE.' — Arroz Prato Fino Tipo 1 5 kg', [
+                    'startIndex' => strlen('GTIN: '),
+                    'endIndex' => strlen('GTIN: '.self::BARCODE),
+                ]))
                 ->push([], 429),
         ]);
 
@@ -58,7 +62,7 @@ class GeminiProductLookupTest extends TestCase
             ->assertSet('geminiLookup.barcode', self::BARCODE);
 
         $modal = $scanner->getMountedActionModalHtml();
-        $this->assertStringContainsString('Refrigerante Coca-Cola Original 2 L', $modal);
+        $this->assertStringContainsString('Arroz Prato Fino Tipo 1 5 kg', $modal);
         $this->assertStringContainsString('href="https://catalogo.example/produto"', $modal);
         $this->assertStringContainsString('Sugestões de pesquisa do Google', $modal);
 
@@ -73,7 +77,13 @@ class GeminiProductLookupTest extends TestCase
             ->mountAction('scan')
             ->dispatch('barcodeScanned', code: self::BARCODE)
             ->assertSet('geminiLookup', null)
-            ->assertDispatched('qr:result', found: false, message: 'Consulta pelo Gemini indisponível. Tente novamente ou cadastre manualmente.');
+            ->assertDispatched('qr:result', found: false, message: 'O Gemini limitou a consulta. Confira a cota e o faturamento do projeto.');
+
+        $this->assertStringContainsString('Cadastrar manualmente', $scanner->getMountedActionModalHtml());
+        $scanner
+            ->call('registerScannedProduct')
+            ->assertActionMounted('create')
+            ->assertSet('mountedActions.0.data.barcode', self::BARCODE);
 
         $this->assertFalse(Product::where('barcode', self::BARCODE)->exists());
         Http::assertSentCount(4);
@@ -85,11 +95,11 @@ class GeminiProductLookupTest extends TestCase
 
     public function test_gemini_rejects_an_uncited_gtin_and_a_different_product_code(): void
     {
-        $requestedProduct = 'GTIN '.self::BARCODE.' — Refrigerante Coca-Cola Original 2 L';
+        $requestedProduct = 'GTIN '.self::BARCODE.' — Arroz Prato Fino Tipo 1 5 kg';
         $otherProduct = 'GTIN 7894900011708 — Refrigerante Coca-Cola Original 3 L';
 
         Http::fake([self::GEMINI_URL => Http::sequence()
-            ->push($this->reply($requestedProduct, $otherProduct))
+            ->push($this->reply($requestedProduct, ['text' => $otherProduct]))
             ->push($this->reply($otherProduct))]);
 
         $lookup = app(GeminiProductLookup::class);
@@ -100,23 +110,23 @@ class GeminiProductLookupTest extends TestCase
 
     public function test_invalid_gtin_and_missing_key_skip_gemini(): void
     {
-        Http::fake();
-
         $lookup = app(GeminiProductLookup::class);
-        $this->assertNull($lookup->lookup('7894900011518'));
+        $this->assertNull($lookup->lookup('7896290300012'));
         config(['services.gemini.api_key' => null]);
-        $this->assertNull($lookup->lookup(self::BARCODE));
-        Http::assertNothingSent();
+
+        $this->expectException(GeminiLookupUnavailable::class);
+        $this->expectExceptionMessage('A chave do Gemini ainda não está configurada.');
+        $lookup->lookup(self::BARCODE);
     }
 
-    private function reply(string $text, ?string $supportedText = null): array
+    private function reply(string $text, ?array $segment = null): array
     {
         return ['candidates' => [[
             'finishReason' => 'STOP',
             'content' => ['parts' => [['text' => $text]]],
             'groundingMetadata' => [
                 'groundingChunks' => [['web' => ['uri' => 'https://catalogo.example/produto', 'title' => 'Catálogo']]],
-                'groundingSupports' => [['segment' => ['text' => $supportedText ?? $text], 'groundingChunkIndices' => [0]]],
+                'groundingSupports' => [['segment' => $segment ?? ['text' => $text], 'groundingChunkIndices' => [0]]],
                 'searchEntryPoint' => ['renderedContent' => '<a href="https://www.google.com/">Pesquisar no Google</a>'],
             ],
         ]]];

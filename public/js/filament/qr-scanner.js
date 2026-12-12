@@ -5,7 +5,7 @@
     const register = () => {
         if (!window.Alpine) return;
 
-        Alpine.data('qrScanner', ({ target }) => ({
+        Alpine.data('qrScanner', () => ({
             tab: 'camera',
             mode: 'auto',
             scanner: null,
@@ -15,9 +15,8 @@
 
             overlay: false,
             overlayText: '',
-            badgeText: 'Pronto',
-            badgeColor: 'gray',
-            helperText: 'Escolha como identificar o produto acima (Câmera, Digitar ou Imagem).',
+            statusText: 'Pronto',
+            statusColor: 'gray',
 
             cameras: [],
             cameraId: null,
@@ -33,24 +32,17 @@
                 this.debug('init OK');
 
                 this.setUi('gray', 'Toque para ativar a câmera', false);
-                await this.loadCameras();
 
                 this.$watch('tab', async (value) => {
-                    if (value === 'manual') {
-                        await this.stop();
-                        this.cameraActive = false;
-                        this.setUi('gray', 'Digite o código', false);
+                    if (value === 'camera') {
+                        this.armAutoStart();
                         return;
                     }
 
-                    if (value === 'file') {
-                        await this.stop();
-                        this.cameraActive = false;
-                        this.setUi('gray', 'Envie uma imagem nítida', false);
-                        return;
+                    await this.stop();
+                    if (this.statusColor === 'gray') {
+                        this.setUi('gray', value === 'manual' ? 'Digite ou cole o código.' : 'Envie uma imagem nítida.');
                     }
-
-                    this.armAutoStart();
                 });
 
                 this.$watch('mode', async () => {
@@ -69,15 +61,17 @@
                     this.armAutoStart();
                 }
 
-                window.addEventListener('qr:result', (e) => {
-                    const data = e.detail || {};
-                    if (data.found) {
-                        this.setUi('success', data.message || 'Encontrado.', false);
-                        return;
-                    }
-                    this.setUi('danger', data.message || 'Não encontrado.', false);
-                    this.tab = 'manual';
-                });
+                await this.loadCameras();
+            },
+
+            handleResult({ found, message }) {
+                if (found) {
+                    this.setUi('success', message || 'Produto encontrado.');
+                    return;
+                }
+
+                this.setUi('danger', message || 'Produto não encontrado.');
+                this.tab = 'manual';
             },
 
             isIOS() {
@@ -151,8 +145,8 @@
             },
 
             setUi(color, text, overlay = false) {
-                this.badgeColor = color;
-                this.badgeText = text;
+                this.statusColor = color;
+                this.statusText = text;
                 this.overlay = overlay;
                 this.overlayText = text;
             },
@@ -334,21 +328,31 @@
 
                 await this.stop(true);
 
-                Livewire?.dispatchTo?.(target, 'barcodeScanned', { code: value });
+                await this.lookupCode(value);
             },
 
             async sendManual() {
                 const code = this.manualCode.trim();
-                if (!code) return;
+                if (this.overlay || !code) return;
 
                 this.setUi('primary', 'Carregando produto...', true);
                 this.debug('Manual enviado', code);
 
                 await this.stop(true);
 
-                Livewire?.dispatchTo?.(target, 'barcodeScanned', { code });
+                await this.lookupCode(code);
+            },
 
-                this.manualCode = '';
+            async lookupCode(code) {
+                try {
+                    await this.$wire.barcodeScanned(code);
+                } catch {
+                    this.setUi('danger', 'Não foi possível consultar o código. Tente novamente.');
+                } finally {
+                    if (this.overlay) {
+                        this.setUi('gray', 'Pronto para ler outro código.');
+                    }
+                }
             },
 
             async scanFile(event) {

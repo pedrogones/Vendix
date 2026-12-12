@@ -81,7 +81,7 @@ class AdminPanelProvider extends PanelProvider
 
                 Js::make(
                     'qr-scanner',
-                    asset_('js/filament/qr-scanner.js')
+                    asset_('js/filament/qr-scanner.js').'?v='.filemtime(public_path('js/filament/qr-scanner.js'))
                 ),
             ])
             ->plugins([FilamentEditProfilePlugin::make()
