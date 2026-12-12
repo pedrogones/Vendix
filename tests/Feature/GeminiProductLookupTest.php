@@ -65,6 +65,7 @@ class GeminiProductLookupTest extends TestCase
         $scanner = Livewire::test(ManageProducts::class)
             ->mountAction('scan')
             ->dispatch('barcodeScanned', code: self::BARCODE)
+            ->assertActionMounted('create')
             ->assertSet('openFoodFactsLookup', null)
             ->assertSet('geminiLookup.barcode', self::BARCODE);
 
@@ -74,9 +75,6 @@ class GeminiProductLookupTest extends TestCase
         $this->assertStringContainsString('Sugestões de pesquisa do Google', $modal);
 
         $scanner
-            ->call('registerScannedProduct')
-            ->assertSet('geminiLookup', null)
-            ->assertActionMounted('create')
             ->assertSet('mountedActions.0.data.barcode', self::BARCODE)
             ->assertSet('mountedActions.0.data.name', null)
             ->assertSet('mountedActions.0.data.external_data', null)

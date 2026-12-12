@@ -200,14 +200,6 @@
         font-size: 1rem;
     }
 
-    .qr-reference {
-        overflow-wrap: anywhere;
-    }
-
-    p.qr-reference {
-        white-space: pre-line;
-    }
-
     @container (max-width: 26rem) {
         .qr-manual {
             grid-template-columns: minmax(0, 1fr);
@@ -286,52 +278,7 @@
         <p class="qr-status" :class="'qr-status--' + statusColor" x-text="statusText" role="status"></p>
     </div>
 
-    @if ($openFoodFactsLookup)
-        <x-filament::section>
-            <x-slot name="heading">Dados para conferência</x-slot>
-
-            <p class="qr-reference font-medium">{{ $openFoodFactsLookup['name'] }}</p>
-
-            @if ($openFoodFactsLookup['brand'])
-                <p class="qr-reference text-sm">Marca: {{ $openFoodFactsLookup['brand'] }}</p>
-            @endif
-
-            @if ($openFoodFactsLookup['quantity'])
-                <p class="qr-reference text-sm">Embalagem: {{ $openFoodFactsLookup['quantity'] }}</p>
-            @endif
-
-            <p class="mt-3 text-sm">
-                Fonte <a class="underline" href="{{ $openFoodFactsLookup['url'] }}" target="_blank" rel="noopener noreferrer">Open Food Facts</a>
-                · <a class="underline" href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer">ODbL</a>
-            </p>
-        </x-filament::section>
-    @elseif ($geminiLookup)
-        <x-filament::section>
-            <x-slot name="heading">Dados para conferência</x-slot>
-
-            <p class="qr-reference">{{ $geminiLookup['text'] }}</p>
-
-            <ul class="qr-reference mt-3 space-y-1 text-sm" aria-label="Fontes da consulta">
-                @foreach ($geminiLookup['sources'] as $source)
-                    <li>
-                        <a class="underline" href="{{ $source['url'] }}" target="_blank" rel="noopener noreferrer">
-                            {{ $source['title'] }}
-                        </a>
-                    </li>
-                @endforeach
-            </ul>
-
-            @if ($geminiLookup['search_suggestions'])
-                <iframe
-                    class="mt-3 w-full border-0"
-                    height="94"
-                    title="Sugestões de pesquisa do Google"
-                    sandbox="allow-popups allow-popups-to-escape-sandbox"
-                    srcdoc="<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width'><meta http-equiv='Content-Security-Policy' content=&quot;default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; base-uri 'none'&quot;><base target='_blank'>{{ $geminiLookup['search_suggestions'] }}"
-                ></iframe>
-            @endif
-        </x-filament::section>
-    @endif
+    {{ $productReference }}
 
     @if ($canRegisterScannedProduct)
         <div class="qr-register">
@@ -472,6 +419,7 @@
                     <input type="file" accept="image/*" x-on:change="scanFile($event)" />
                     <span class="qr-debug">Selecione uma foto nítida do código.</span>
                 </div>
+                <div wire:ignore id="qr-file-reader" aria-hidden="true"></div>
 
                 <div data-qr-debug class="qr-debug"></div>
                 <div data-qr-errors class="qr-debug" style="white-space: pre-wrap;"></div>

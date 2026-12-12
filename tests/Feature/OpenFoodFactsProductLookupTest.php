@@ -22,7 +22,7 @@ class OpenFoodFactsProductLookupTest extends TestCase
 
     private const API_URL = 'https://world.openfoodfacts.org/api/v3.6/product/'.self::BARCODE.'.json';
 
-    public function test_scanner_displays_the_matching_open_food_facts_product_when_cosmos_is_limited(): void
+    public function test_scanner_opens_registration_with_the_open_food_facts_reference_when_cosmos_is_limited(): void
     {
         config([
             'services.bluesoft.url' => 'https://cosmos.example/api',
@@ -54,7 +54,11 @@ class OpenFoodFactsProductLookupTest extends TestCase
         $scanner = Livewire::test(ManageProducts::class)
             ->mountAction('scan')
             ->dispatch('barcodeScanned', code: self::BARCODE)
+            ->assertActionMounted('create')
             ->assertSet('openFoodFactsLookup.name', 'Arroz Prato Fino Branco 5 Kg')
+            ->assertSet('mountedActions.0.data.barcode', self::BARCODE)
+            ->assertSet('mountedActions.0.data.name', null)
+            ->assertSet('mountedActions.0.data.external_data', null)
             ->assertSet('geminiLookup', null)
             ->assertDispatched('qr:result', found: true, message: 'Produto encontrado no Open Food Facts.');
 
@@ -65,13 +69,8 @@ class OpenFoodFactsProductLookupTest extends TestCase
         $this->assertStringContainsString('href="https://br.openfoodfacts.org/product/'.self::BARCODE.'"', $modal);
         $this->assertStringContainsString('ODbL', $modal);
 
-        $scanner
-            ->call('registerScannedProduct')
-            ->assertSet('openFoodFactsLookup', null)
-            ->assertActionMounted('create')
-            ->assertSet('mountedActions.0.data.barcode', self::BARCODE)
-            ->assertSet('mountedActions.0.data.name', null)
-            ->assertSet('mountedActions.0.data.external_data', null);
+        $scanner->call('unmountAction')->mountAction('create');
+        $this->assertStringNotContainsString('Arroz Prato Fino Branco 5 Kg', $scanner->getMountedActionModalHtml());
 
         $this->assertFalse(Product::where('barcode', self::BARCODE)->exists());
         Http::assertSentCount(2);

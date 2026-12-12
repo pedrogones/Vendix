@@ -15,6 +15,7 @@ use Filament\Actions\CreateAction;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ManageRecords;
 use Filament\Schemas\Schema;
+use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Locked;
@@ -43,6 +44,9 @@ class ManageProducts extends ManageRecords
                 ->authorize(fn () => ProductResource::canCreate())
                 ->label('Novo produto')
                 ->modalHeading('Cadastrar produto')
+                ->modalContent(fn (array $arguments): ?View => $this->scannedBarcode !== null && ($arguments['barcode'] ?? null) === $this->scannedBarcode
+                    ? $this->scannedProductReference()
+                    : null)
                 ->form(fn (Schema $schema) => ProductResource::form($schema))
                 ->mountUsing(function (Schema $schema, array $arguments) {
                     $schema->fill();
@@ -91,8 +95,7 @@ class ManageProducts extends ManageRecords
                 ->modalHeading('Escanear produto')
                 ->mountUsing(fn () => $this->clearScanResult())
                 ->modalContent(fn () => view('filament.products.scan-product', [
-                    'openFoodFactsLookup' => $this->openFoodFactsLookup,
-                    'geminiLookup' => $this->geminiLookup,
+                    'productReference' => $this->scannedProductReference(),
                     'canRegisterScannedProduct' => $this->scannedBarcode !== null && ProductResource::canCreate(),
                 ]))
                 ->modalSubmitAction(false)
@@ -236,7 +239,7 @@ class ManageProducts extends ManageRecords
             $this->openFoodFactsLookup = app(OpenFoodFactsProductLookup::class)->lookup($code);
 
             if ($this->openFoodFactsLookup) {
-                $this->dispatch('qr:result', found: true, message: 'Produto encontrado no Open Food Facts.');
+                $this->openScannedProductRegistration($code, 'Produto encontrado no Open Food Facts.');
 
                 return;
             }
@@ -248,7 +251,7 @@ class ManageProducts extends ManageRecords
             }
 
             if ($this->geminiLookup) {
-                $this->dispatch('qr:result', found: true, message: 'Referência encontrada no Gemini.');
+                $this->openScannedProductRegistration($code, 'Referência encontrada no Gemini.');
 
                 return;
             }
@@ -292,6 +295,27 @@ class ManageProducts extends ManageRecords
 
         $this->clearScanResult();
         $this->replaceMountedAction('create', arguments: ['barcode' => $barcode]);
+    }
+
+    private function openScannedProductRegistration(string $barcode, string $message): void
+    {
+        $this->dispatch('qr:result', found: true, message: $message);
+
+        if (ProductResource::canCreate()) {
+            $this->replaceMountedAction('create', arguments: ['barcode' => $barcode]);
+        }
+    }
+
+    private function scannedProductReference(): ?View
+    {
+        if ($this->openFoodFactsLookup === null && $this->geminiLookup === null) {
+            return null;
+        }
+
+        return view('filament.products.scanned-product-reference', [
+            'openFoodFactsLookup' => $this->openFoodFactsLookup,
+            'geminiLookup' => $this->geminiLookup,
+        ]);
     }
 
     private function clearScanResult(): void

@@ -369,11 +369,17 @@
                 await this.stop(true);
 
                 try {
-                    this.scanner = new Html5Qrcode('qr-reader');
-                    const text = await this.scanner.scanFile(file, true);
-                    await this.onRead(text);
+                    this.scanner = new Html5Qrcode('qr-file-reader');
+                    const code = (await this.scanner.scanFile(file, false)).trim();
+                    if (!code) {
+                        throw new Error('A imagem não contém um código legível.');
+                    }
+                    await this.stop(true);
+                    this.setUi('primary', 'Carregando produto...', true);
+                    await this.lookupCode(code);
                 } catch (e) {
                     console.error(e);
+                    await this.stop();
                     this.setUi('danger', 'Não foi possível ler a imagem.', false);
                 } finally {
                     if (event?.target) {
