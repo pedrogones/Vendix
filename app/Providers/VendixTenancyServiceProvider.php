@@ -2,7 +2,9 @@
 
 namespace App\Providers;
 
+use App\Tenancy\CentralQueueHealth;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\ServiceProvider;
 use LogicException;
 use Stancl\Tenancy\Events\TenancyEnded;
@@ -38,5 +40,12 @@ class VendixTenancyServiceProvider extends ServiceProvider
             'queue.connections.database.retry_after' => max(660, (int) config('queue.connections.database.retry_after')),
             'queue.failed.database' => $central,
         ]);
+
+        if ($this->app->runningInConsole()) {
+            $health = $this->app->make(CentralQueueHealth::class);
+            Queue::looping($health->looping(...));
+            Queue::before($health->starting(...));
+            Queue::after($health->finished(...));
+        }
     }
 }

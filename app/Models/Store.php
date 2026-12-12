@@ -11,10 +11,20 @@ class Store extends Tenant implements TenantWithDatabase
 {
     use HasDatabase, HasDomains;
 
+    protected $keyType = 'string';
+
     public const PENDING = 'pending';
+
     public const ACTIVE = 'active';
+
     public const SUSPENDED = 'suspended';
+
     public const FAILED = 'failed';
+
+    public function getIncrementing(): bool
+    {
+        return false;
+    }
 
     public static function getCustomColumns(): array
     {

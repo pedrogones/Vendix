@@ -15,6 +15,8 @@ use Database\Seeders\StorefrontThemePermissionsSeeder;
 use Database\Seeders\InstagramStoryPermissionsSeeder;
 use Database\Seeders\StoreSettingsPermissionsSeeder;
 use Database\Seeders\StoreRolesSeeder;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -25,6 +27,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
+use Stancl\Tenancy\Exceptions\TenantDatabaseDoesNotExistException;
 use Throwable;
 
 class StoreManager
@@ -77,7 +80,7 @@ class StoreManager
 
     public function prepare(Store $store, array $legacyFiles = []): void
     {
-        Cache::store('database')->lock('store-provision:'.$store->id, 3600)->block(5, function () use ($store, $legacyFiles): void {
+        $this->withProvisionLock($store, function () use ($store, $legacyFiles): void {
             $store->refresh();
 
             if (! in_array($store->status, [Store::PENDING, Store::FAILED], true)) {
@@ -117,6 +120,37 @@ class StoreManager
                 throw $exception;
             }
         });
+    }
+
+    public function updateDetails(Store $store, array $data): Store
+    {
+        return $this->withProvisionLock($store, function () use ($store, $data): Store {
+            $store->refresh();
+            $data = Arr::only($data, ['name', 'owner_name', 'owner_email', 'cnpj', 'phone', 'address']);
+            $email = trim((string) ($data['owner_email'] ?? $store->owner_email));
+            $isProvisioned = $store->adopted || in_array($store->status, [Store::ACTIVE, Store::SUSPENDED], true);
+
+            if ($isProvisioned && $email !== '' && strcasecmp($email, (string) $store->owner_email) !== 0) {
+                try {
+                    $isAdmin = $this->inStore($store, fn (): bool => User::query()->where('email', $email)->first()?->hasRole('Admin') ?? false);
+                } catch (QueryException|TenantDatabaseDoesNotExistException) {
+                    throw ValidationException::withMessages(['data.owner_email' => 'Não foi possível consultar as contas dessa loja.']);
+                }
+
+                if (! $isAdmin) {
+                    throw ValidationException::withMessages(['data.owner_email' => 'Informe o e-mail de uma conta administradora desta loja.']);
+                }
+            }
+
+            $store->update($data);
+
+            return $store;
+        });
+    }
+
+    private function withProvisionLock(Store $store, callable $operation): mixed
+    {
+        return Cache::store('database')->lock('store-provision:'.$store->id, 3600)->block(5, $operation);
     }
 
     private function prepareDatabase(Store $store): void

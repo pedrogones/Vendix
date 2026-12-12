@@ -4,6 +4,7 @@ namespace App\Providers\Filament;
 
 use App\Filament\Central\Pages\CentralDashboard;
 use App\Filament\Central\Pages\Integrations;
+use App\Filament\Central\Pages\StoreQueue;
 use App\Filament\Central\Resources\CentralAdminResource;
 use App\Filament\Central\Resources\PlatformPlanResource;
 use App\Filament\Central\Resources\StoreResource;
@@ -35,7 +36,7 @@ class CentralPanelProvider extends PanelProvider
             ->colors(['primary' => Color::hex('#2F5D50')])
             ->authGuard('central')
             ->login()
-            ->pages([CentralDashboard::class, Integrations::class])
+            ->pages([CentralDashboard::class, Integrations::class, StoreQueue::class])
             ->resources([StoreResource::class, PlatformPlanResource::class, CentralAdminResource::class])
             ->middleware(['web', DisableBladeIconComponents::class, DispatchServingFilamentEvent::class])
             ->middleware([RequireCentral::class], isPersistent: true)

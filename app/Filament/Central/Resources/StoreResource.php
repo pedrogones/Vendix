@@ -3,15 +3,19 @@
 namespace App\Filament\Central\Resources;
 
 use App\Filament\Central\Resources\StoreResource\Pages\CreateStore;
+use App\Filament\Central\Resources\StoreResource\Pages\EditStore;
 use App\Filament\Central\Resources\StoreResource\Pages\ListStores;
 use App\Jobs\PrepareStore;
 use App\Models\Store;
 use App\Support\BrMasks;
+use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\EditAction;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 
@@ -25,6 +29,8 @@ class StoreResource extends Resource
 
     protected static ?string $pluralModelLabel = 'lojas';
 
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBuildingStorefront;
+
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
@@ -32,9 +38,14 @@ class StoreResource extends Resource
             TextInput::make('slug')->label('Subdomínio')
                 ->suffix('.'.config('tenancy.store_domain'))
                 ->regex('/\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\z/')
-                ->required()->maxLength(63)->unique(),
-            TextInput::make('owner_name')->label('Nome do responsável')->required()->maxLength(255),
-            TextInput::make('owner_email')->label('E-mail do responsável')->email()->required()->maxLength(255),
+                ->disabledOn('edit')->required()->maxLength(63)->unique(ignoreRecord: true),
+            TextInput::make('owner_name')->label('Nome do responsável')
+                ->required(fn (?Store $record): bool => ! $record?->adopted)->maxLength(255),
+            TextInput::make('owner_email')->label('E-mail do responsável')->email()
+                ->required(fn (?Store $record): bool => ! $record?->adopted)->maxLength(255)
+                ->helperText(fn (string $operation): ?string => $operation === 'edit'
+                    ? 'Em uma loja já provisionada, use o e-mail de uma conta administradora da própria loja.'
+                    : null),
             BrMasks::cnpj(TextInput::make('cnpj')->label('CNPJ')),
             BrMasks::phone(TextInput::make('phone')->label('Telefone comercial')),
             TextInput::make('address')->label('Endereço comercial')->maxLength(255)->columnSpanFull(),
@@ -64,6 +75,7 @@ class StoreResource extends Resource
                     }),
             ])
             ->recordActions([
+                EditAction::make(),
                 Action::make('open')->label('Abrir loja')
                     ->url(fn (Store $record): string => $record->publicUrl(), true)
                     ->visible(fn (Store $record): bool => $record->status === Store::ACTIVE),
@@ -93,6 +105,10 @@ class StoreResource extends Resource
 
     public static function getPages(): array
     {
-        return ['index' => ListStores::route('/'), 'create' => CreateStore::route('/create')];
+        return [
+            'index' => ListStores::route('/'),
+            'create' => CreateStore::route('/create'),
+            'edit' => EditStore::route('/{record}/edit'),
+        ];
     }
 }

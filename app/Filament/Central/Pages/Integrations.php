@@ -4,6 +4,8 @@ namespace App\Filament\Central\Pages;
 
 use App\Models\CentralAdmin;
 use App\Services\Ai\GeminiCredentials;
+use App\Services\Products\GeminiLookupUnavailable;
+use App\Services\Products\GeminiProductLookup;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
@@ -12,6 +14,7 @@ use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Livewire\Attributes\Locked;
 
 class Integrations extends Page
 {
@@ -24,6 +27,9 @@ class Integrations extends Page
     protected string $view = 'filament.central.pages.integrations';
 
     public array $data = [];
+
+    #[Locked]
+    public ?array $testResult = null;
 
     public static function canAccess(): bool
     {
@@ -42,6 +48,7 @@ class Integrations extends Page
                 ->label('Nova chave de API do Gemini')
                 ->password()
                 ->autocomplete('off')
+                ->helperText('Cole somente o valor da chave.')
                 ->required()
                 ->maxLength(255)
                 ->rule('regex:/\A[A-Za-z0-9_-]+\z/')
@@ -60,7 +67,22 @@ class Integrations extends Page
             $this->data['api_key'] = null;
         }
 
+        $this->testResult = null;
         Notification::make()->success()->title('Chave Gemini atualizada')->send();
+    }
+
+    public function testKey(GeminiProductLookup $lookup): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        try {
+            $lookup->verifySearch();
+            $this->testResult = ['success' => true, 'message' => 'A busca de produtos pelo Google respondeu com a chave configurada.'];
+        } catch (GeminiLookupUnavailable $exception) {
+            $this->testResult = ['success' => false, 'message' => $exception->getMessage()];
+        } finally {
+            $this->data['api_key'] = null;
+        }
     }
 
     protected function getHeaderActions(): array
@@ -78,6 +100,8 @@ class Integrations extends Page
                     abort_unless($credentials->storageReady(), 503);
 
                     $credentials->useEnvironment();
+                    $this->testResult = null;
+                    $this->data['api_key'] = null;
 
                     Notification::make()->success()->title('Configuração do servidor restaurada')->send();
                 }),
@@ -87,14 +111,16 @@ class Integrations extends Page
     protected function getViewData(): array
     {
         $credentials = app(GeminiCredentials::class);
+        [$keyStatus, $keyStatusColor] = match (true) {
+            $credentials->hasCentralKey() => ['Chave compartilhada pela Central', 'success'],
+            $credentials->key() !== '' => ['Chave compartilhada pelo servidor', 'info'],
+            default => ['Chave compartilhada ainda não configurada', 'warning'],
+        };
 
         return [
             'storageReady' => $credentials->storageReady(),
-            'keyStatus' => match (true) {
-                $credentials->hasCentralKey() => 'Chave compartilhada pela Central',
-                $credentials->key() !== '' => 'Chave compartilhada pelo servidor',
-                default => 'Chave compartilhada ainda não configurada',
-            },
+            'keyStatus' => $keyStatus,
+            'keyStatusColor' => $keyStatusColor,
         ];
     }
 }

@@ -5,8 +5,12 @@ namespace Tests\Feature;
 use App\Filament\Central\Pages\CentralDashboard;
 use App\Filament\Central\Pages\Integrations;
 use App\Filament\Central\Resources\CentralAdminResource\Pages\ManageCentralAdmins;
+use App\Filament\Central\Resources\PlatformPlanResource\Pages\ManagePlatformPlans;
+use App\Filament\Central\Resources\StoreResource\Pages\EditStore;
+use App\Jobs\PrepareStore;
 use App\Models\CentralAdmin;
 use App\Models\CentralIntegration;
+use App\Models\PlatformPlan;
 use App\Models\SalePayment;
 use App\Models\Store;
 use App\Models\User;
@@ -14,6 +18,8 @@ use App\Services\Ai\AgentContext;
 use App\Services\Ai\GeminiAgent;
 use App\Services\Ai\GeminiCredentials;
 use App\Services\Products\GeminiProductLookup;
+use App\Tenancy\CentralQueueHealth;
+use App\Tenancy\StoreManager;
 use Carbon\CarbonImmutable;
 use Filament\Facades\Filament;
 use Illuminate\Contracts\Console\Kernel;
@@ -22,13 +28,18 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Bootstrap\LoadConfiguration;
 use Illuminate\Http\Client\Request;
+use Illuminate\Queue\Events\Looping;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
+use Spatie\Permission\Models\Role;
 use Stancl\Tenancy\TenantDatabaseManagers\SQLiteDatabaseManager;
 use Tests\TestCase;
 
@@ -78,11 +89,13 @@ class CentralPanelTest extends TestCase
 
     protected function tearDown(): void
     {
+        DB::purge('tenant');
+        parent::tearDown();
+        gc_collect_cycles();
+
         foreach ($this->storeDatabases as $database) {
             unlink($database);
         }
-
-        parent::tearDown();
     }
 
     public function test_dashboard_consolidates_store_activity_by_business_month_and_reports_partial_totals(): void
@@ -234,16 +247,138 @@ class CentralPanelTest extends TestCase
         }
 
         Http::preventStrayRequests();
-        Http::fake(['https://generativelanguage.googleapis.com/*' => Http::response([])]);
+        Http::fake(['https://generativelanguage.googleapis.com/*' => Http::sequence()
+            ->push([])
+            ->push([])
+            ->push(['candidates' => [['groundingMetadata' => ['webSearchQueries' => ['7896290300011']]]]])
+            ->push(['error' => ['details' => [['reason' => 'API_KEY_INVALID']]]], 400)
+            ->push(['error' => ['message' => 'Please check your plan and billing details.']], 429)
+            ->push(['error' => ['details' => [['reason' => 'BILLING_DISABLED']]]], 403)]);
         app(GeminiProductLookup::class)->lookup('7896290300011');
-        Http::assertSent(fn (Request $request): bool => $request->hasHeader('x-goog-api-key', $fixtureKey));
+        $page->call('testKey')->assertSet('testResult.success', false)->assertSee('sem confirmar a busca do Google');
+        $page->call('testKey')->assertSet('testResult.success', true)->assertSee('Busca confirmada');
+        $page->call('testKey')->assertSet('testResult.success', false)->assertSee('recusou a chave');
+        $page->call('testKey')->assertSee('Confira a cota e o faturamento');
+        $page->call('testKey')->assertSee('O Google informou um problema de faturamento')->assertDontSee($fixtureKey);
+        Http::assertSentCount(6);
+        Http::assertSent(fn (Request $request): bool => $request->hasHeader('x-goog-api-key', $fixtureKey)
+            && $request['contents'][0]['parts'][0]['text'] === 'Qual produto tem o GTIN 7896290300011?'
+            && str_contains($request->body(), '"googleSearch":{}'));
 
         $this->get($url)->assertOk()->assertDontSee($fixtureKey);
 
         $page->callAction('useEnvironment')->assertHasNoActionErrors();
+        $page->assertSet('testResult', null);
         $this->assertNull(CentralIntegration::query()->find('gemini'));
         $this->assertSame('server-fixture-key', app(GeminiCredentials::class)->key());
         $this->assertSame('storefront-fixture-key', app(GeminiAgent::class)->apiKey(AgentContext::StorefrontShopper));
+    }
+
+    public function test_the_central_can_edit_a_store_and_a_plan_without_changing_the_store_address_or_status(): void
+    {
+        $this->enableCentralQueueStorage();
+        $this->signIn();
+        $this->createStore('Loja de teste', 'original', Store::ACTIVE);
+        $store = Store::query()->where('slug', 'original')->sole();
+        $store->update(['owner_name' => 'Primeiro responsável', 'owner_email' => 'original@example.test']);
+        $store->domains()->create(['domain' => 'original.vendix.test']);
+
+        app(StoreManager::class)->inStore($store, function (): void {
+            $this->artisan('migrate', ['--database' => 'tenant', '--path' => [
+                'database/migrations/0001_01_01_000000_create_users_table.php',
+                'database/migrations/0001_01_01_000001_create_cache_table.php',
+                'database/migrations/2025_12_28_182743_create_permission_tables.php',
+            ]])->assertSuccessful();
+
+            $admin = User::factory()->create(['email' => 'admin@example.test']);
+            $admin->assignRole(Role::findOrCreate('Admin', 'web'));
+            User::factory()->create(['email' => 'cliente@example.test']);
+        });
+
+        Livewire::test(EditStore::class, ['record' => $store->getRouteKey()])
+            ->fillForm(['owner_email' => 'cliente@example.test'])
+            ->call('save')
+            ->assertHasFormErrors(['owner_email']);
+        $this->assertSame('original@example.test', $store->refresh()->owner_email);
+
+        Livewire::test(EditStore::class, ['record' => $store->getRouteKey()])
+            ->fillForm(['name' => 'Loja editada', 'owner_email' => 'admin@example.test', 'phone' => '(11) 98765-4321'])
+            ->set('data.slug', 'endereco-trocado')
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $store->refresh();
+        $this->assertSame('Loja editada', $store->name);
+        $this->assertSame('admin@example.test', $store->owner_email);
+        $this->assertSame('11987654321', $store->phone);
+        $this->assertSame('original', $store->slug);
+        $this->assertSame('original.vendix.test', $store->host());
+        $this->assertSame(Store::ACTIVE, $store->status);
+
+        $plan = PlatformPlan::query()->create(['name' => 'Plano original', 'includes' => 'Vitrine', 'price_label' => 'Sob consulta']);
+        Livewire::test(ManagePlatformPlans::class)
+            ->callTableAction('edit', $plan, data: ['name' => 'Plano atualizado', 'price_label' => 'R$ 89', 'is_active' => false])
+            ->assertHasNoTableActionErrors();
+
+        $this->assertSame('Plano atualizado', $plan->refresh()->name);
+        $this->assertSame('R$ 89', $plan->price_label);
+        $this->assertFalse($plan->is_active);
+    }
+
+    public function test_the_queue_page_shows_worker_activity_and_sanitized_failures(): void
+    {
+        $this->enableCentralQueueStorage();
+        $this->signIn();
+        $this->travelTo(CarbonImmutable::parse('2026-12-12 15:00 UTC'));
+        $url = 'http://'.self::HOST.'/central/fila-de-lojas';
+
+        Event::dispatch(new Looping('database', 'outra-fila'));
+        $this->get($url)->assertOk()->assertSee('Sem sinal recente');
+
+        $store = Store::query()->create([
+            'id' => Str::uuid()->toString(), 'slug' => 'fila-teste', 'name' => 'Fila teste',
+            'status' => Store::ACTIVE, 'tenancy_db_name' => 'fila_teste',
+        ]);
+        Queue::connection('database')->push(new PrepareStore($store->id, inviteOnly: true));
+        $this->assertSame(1, app(CentralQueueHealth::class)->snapshot()['pending']);
+        $this->artisan('queue:work', ['connection' => 'database', '--stop-when-empty' => true, '--sleep' => 0])->assertSuccessful();
+        $this->get($url)->assertOk()->assertSee('Sinal recente');
+
+        $this->assertSame(now()->timestamp, app(CentralQueueHealth::class)->snapshot()['last_completion']);
+
+        DB::table('failed_jobs')->insert([
+            'uuid' => Str::uuid()->toString(),
+            'connection' => 'database',
+            'queue' => 'default',
+            'payload' => json_encode(['displayName' => PrepareStore::class], JSON_THROW_ON_ERROR),
+            'exception' => 'Symfony\Component\Mailer\Exception\TransportException: senha-confidencial-smtp',
+            'failed_at' => now(),
+        ]);
+
+        $this->travel(4)->minutes();
+        $this->get($url)
+            ->assertOk()
+            ->assertSee('Sem sinal recente')
+            ->assertSee('12/12/2026 12:00:00')
+            ->assertSee('O serviço de e-mail falhou ao enviar o convite.')
+            ->assertDontSee('senha-confidencial-smtp');
+    }
+
+    private function enableCentralQueueStorage(): void
+    {
+        config([
+            'cache.stores.database.connection' => 'sqlite',
+            'cache.stores.database.lock_connection' => 'sqlite',
+            'queue.connections.database.connection' => 'sqlite',
+            'queue.connections.database.queue' => 'default',
+            'queue.failed.database' => 'sqlite',
+        ]);
+        Cache::forgetDriver('database');
+
+        $this->artisan('migrate', ['--path' => [
+            'database/migrations/0001_01_01_000001_create_cache_table.php',
+            'database/migrations/0001_01_01_000002_create_jobs_table.php',
+        ]])->assertSuccessful();
     }
 
     private function signIn(): CentralAdmin
