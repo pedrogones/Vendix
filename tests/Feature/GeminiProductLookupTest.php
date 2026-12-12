@@ -37,7 +37,7 @@ class GeminiProductLookupTest extends TestCase
         Http::preventStrayRequests();
     }
 
-    public function test_scanner_shows_a_sourced_gemini_reference_when_cosmos_fails(): void
+    public function test_scanner_shows_a_sourced_gemini_reference_when_catalogs_do_not_match(): void
     {
         $operator = User::factory()->create();
         foreach (['view-any-products', 'view-products', 'create-products'] as $permission) {
@@ -48,6 +48,12 @@ class GeminiProductLookupTest extends TestCase
 
         Http::fake([
             'https://cosmos.example/api/gtins/'.self::BARCODE.'.json' => Http::failedConnection(),
+            'https://world.openfoodfacts.org/api/v3.6/product/'.self::BARCODE.'.json?*' => Http::sequence()
+                ->push([
+                    'status' => 'success',
+                    'product' => ['code' => '7894900011708', 'product_name' => 'Outro produto'],
+                ])
+                ->push([], 404),
             self::GEMINI_URL => Http::sequence()
                 ->push($this->reply('GTIN: '.self::BARCODE.' — Arroz Prato Fino Tipo 1 5 kg', [
                     'startIndex' => strlen('GTIN: '),
@@ -59,6 +65,7 @@ class GeminiProductLookupTest extends TestCase
         $scanner = Livewire::test(ManageProducts::class)
             ->mountAction('scan')
             ->dispatch('barcodeScanned', code: self::BARCODE)
+            ->assertSet('openFoodFactsLookup', null)
             ->assertSet('geminiLookup.barcode', self::BARCODE);
 
         $modal = $scanner->getMountedActionModalHtml();
@@ -86,7 +93,7 @@ class GeminiProductLookupTest extends TestCase
             ->assertSet('mountedActions.0.data.barcode', self::BARCODE);
 
         $this->assertFalse(Product::where('barcode', self::BARCODE)->exists());
-        Http::assertSentCount(4);
+        Http::assertSentCount(6);
         Http::assertSent(fn (Request $request) => $request->url() === self::GEMINI_URL
             && $request->hasHeader('x-goog-api-key', 'gemini-test')
             && $request['contents'][0]['parts'][0]['text'] === 'GTIN pesquisado: '.self::BARCODE

@@ -8,6 +8,7 @@ use App\Services\Archives\ArchiveUploadService;
 use App\Services\Products\GeminiLookupUnavailable;
 use App\Services\Products\GeminiProductLookup;
 use App\Services\Products\Gtin;
+use App\Services\Products\OpenFoodFactsProductLookup;
 use App\Services\Products\ProductLookupService;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
@@ -25,6 +26,9 @@ class ManageProducts extends ManageRecords
     protected static string $resource = ProductResource::class;
 
     protected ?Product $editingProduct = null;
+
+    #[Locked]
+    public ?array $openFoodFactsLookup = null;
 
     #[Locked]
     public ?array $geminiLookup = null;
@@ -87,6 +91,7 @@ class ManageProducts extends ManageRecords
                 ->modalHeading('Escanear produto')
                 ->mountUsing(fn () => $this->clearScanResult())
                 ->modalContent(fn () => view('filament.products.scan-product', [
+                    'openFoodFactsLookup' => $this->openFoodFactsLookup,
                     'geminiLookup' => $this->geminiLookup,
                     'canRegisterScannedProduct' => $this->scannedBarcode !== null && ProductResource::canCreate(),
                 ]))
@@ -228,6 +233,14 @@ class ManageProducts extends ManageRecords
             $message = 'Produto não encontrado nas fontes consultadas.';
             $this->scannedBarcode = Gtin::isValid($code) ? $code : null;
 
+            $this->openFoodFactsLookup = app(OpenFoodFactsProductLookup::class)->lookup($code);
+
+            if ($this->openFoodFactsLookup) {
+                $this->dispatch('qr:result', found: true, message: 'Produto encontrado no Open Food Facts.');
+
+                return;
+            }
+
             try {
                 $this->geminiLookup = app(GeminiProductLookup::class)->lookup($code);
             } catch (GeminiLookupUnavailable $exception) {
@@ -283,6 +296,7 @@ class ManageProducts extends ManageRecords
 
     private function clearScanResult(): void
     {
+        $this->openFoodFactsLookup = null;
         $this->geminiLookup = null;
         $this->scannedBarcode = null;
     }

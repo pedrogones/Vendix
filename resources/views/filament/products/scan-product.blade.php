@@ -286,7 +286,26 @@
         <p class="qr-status" :class="'qr-status--' + statusColor" x-text="statusText" role="status"></p>
     </div>
 
-    @if ($geminiLookup)
+    @if ($openFoodFactsLookup)
+        <x-filament::section>
+            <x-slot name="heading">Dados para conferência</x-slot>
+
+            <p class="qr-reference font-medium">{{ $openFoodFactsLookup['name'] }}</p>
+
+            @if ($openFoodFactsLookup['brand'])
+                <p class="qr-reference text-sm">Marca: {{ $openFoodFactsLookup['brand'] }}</p>
+            @endif
+
+            @if ($openFoodFactsLookup['quantity'])
+                <p class="qr-reference text-sm">Embalagem: {{ $openFoodFactsLookup['quantity'] }}</p>
+            @endif
+
+            <p class="mt-3 text-sm">
+                Fonte <a class="underline" href="{{ $openFoodFactsLookup['url'] }}" target="_blank" rel="noopener noreferrer">Open Food Facts</a>
+                · <a class="underline" href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer">ODbL</a>
+            </p>
+        </x-filament::section>
+    @elseif ($geminiLookup)
         <x-filament::section>
             <x-slot name="heading">Dados para conferência</x-slot>
 
