@@ -43,4 +43,24 @@ class ProductLookupConfigurationTest extends TestCase
         $this->assertNull(app(ProductLookupService::class)->lookup('7891910000197'));
         Http::assertSentCount(1);
     }
+
+    public function test_lookup_reports_missing_configuration_and_rate_limits(): void
+    {
+        config([
+            'services.bluesoft.url' => 'https://cosmos.example/api',
+            'services.bluesoft.token' => null,
+        ]);
+        Http::preventStrayRequests();
+        Http::fake(['https://cosmos.example/api/gtins/7896743940016.json' => Http::response([], 429)]);
+        $provider = app(ProductLookupService::class);
+
+        $this->assertSame('API ainda não configurada.', $provider->lookupWithStatus('7896743940016')->status);
+        Http::assertNothingSent();
+
+        config(['services.bluesoft.token' => 'test-token']);
+        $limited = $provider->lookupWithStatus('7896743940016');
+        $this->assertNull($limited->product);
+        $this->assertSame('Limite de consultas atingido.', $limited->status);
+        Http::assertSentCount(1);
+    }
 }

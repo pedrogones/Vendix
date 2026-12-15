@@ -37,6 +37,9 @@ class ManageProducts extends ManageRecords
     #[Locked]
     public ?string $scannedBarcode = null;
 
+    #[Locked]
+    public array $lookupAttempts = [];
+
     protected function getHeaderActions(): array
     {
         return [
@@ -96,6 +99,7 @@ class ManageProducts extends ManageRecords
                 ->mountUsing(fn () => $this->clearScanResult())
                 ->modalContent(fn () => view('filament.products.scan-product', [
                     'productReference' => $this->scannedProductReference(),
+                    'lookupAttempts' => $this->lookupAttempts,
                     'canRegisterScannedProduct' => $this->scannedBarcode !== null && ProductResource::canCreate(),
                 ]))
                 ->modalSubmitAction(false)
@@ -230,13 +234,16 @@ class ManageProducts extends ManageRecords
             return;
         }
 
-        $lookup = app(ProductLookupService::class)->lookup($code);
+        $cosmos = app(ProductLookupService::class)->lookupWithStatus($code);
+        $lookup = $cosmos->product;
+        $this->lookupAttempts['Cosmos / Bluesoft'] = $cosmos->status;
 
         if (! $lookup) {
-            $message = 'Produto não encontrado nas fontes consultadas.';
             $this->scannedBarcode = Gtin::isValid($code) ? $code : null;
 
-            $this->openFoodFactsLookup = app(OpenFoodFactsProductLookup::class)->lookup($code);
+            $openFoodFacts = app(OpenFoodFactsProductLookup::class)->lookupWithStatus($code);
+            $this->openFoodFactsLookup = $openFoodFacts->product;
+            $this->lookupAttempts['Open Food Facts'] = $openFoodFacts->status;
 
             if ($this->openFoodFactsLookup) {
                 $this->openScannedProductRegistration($code, 'Produto encontrado no Open Food Facts.');
@@ -246,8 +253,11 @@ class ManageProducts extends ManageRecords
 
             try {
                 $this->geminiLookup = app(GeminiProductLookup::class)->lookup($code);
+                $this->lookupAttempts['Gemini'] = $this->geminiLookup
+                    ? 'Referência encontrada.'
+                    : 'Sem referência confirmada para este GTIN.';
             } catch (GeminiLookupUnavailable $exception) {
-                $message = $exception->getMessage();
+                $this->lookupAttempts['Gemini'] = $exception->getMessage();
             }
 
             if ($this->geminiLookup) {
@@ -256,14 +266,14 @@ class ManageProducts extends ManageRecords
                 return;
             }
 
-            $this->dispatch('qr:result', found: false, message: $message);
+            $this->dispatch('qr:result', found: false, message: 'Nenhuma fonte externa retornou um resultado para este GTIN.');
 
             return;
         }
 
         Notification::make()
             ->title('Produto encontrado')
-            ->body('Confira os dados antes de salvar')
+            ->body('Confira os dados do Cosmos / Bluesoft antes de salvar.')
             ->info()
             ->send();
 
@@ -323,6 +333,7 @@ class ManageProducts extends ManageRecords
         $this->openFoodFactsLookup = null;
         $this->geminiLookup = null;
         $this->scannedBarcode = null;
+        $this->lookupAttempts = [];
     }
 
     private function detectBarcodeType(string $code): string

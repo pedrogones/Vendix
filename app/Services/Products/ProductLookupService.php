@@ -10,17 +10,17 @@ class ProductLookupService
 {
     public function lookup(string $barcode): ?array
     {
-        return $this->lookupBluesoft($barcode);
+        return $this->lookupWithStatus($barcode)->product;
     }
 
-    protected function lookupBluesoft(string $barcode): ?array
+    public function lookupWithStatus(string $barcode): CatalogLookupResult
     {
         $baseUrl = rtrim((string) config('services.bluesoft.url'), '/');
 
         $token = trim((string) config('services.bluesoft.token'));
 
         if ($baseUrl === '' || $token === '') {
-            return null;
+            return new CatalogLookupResult('API ainda não configurada.');
         }
 
         try {
@@ -34,37 +34,34 @@ class ProductLookupService
         } catch (ConnectionException) {
             logger()->warning('Falha de conexão na consulta de produtos pelo Cosmos.');
 
-            return null;
-        }
-
-        if ($response->status() === 404) {
-            return null;
+            return new CatalogLookupResult(CatalogLookupResult::UNAVAILABLE);
         }
 
         if (! $response->ok()) {
-            logger()->error('Bluesoft lookup failed', [
-                'barcode' => $barcode,
-                'status' => $response->status(),
-            ]);
+            if ($response->status() !== 404) {
+                logger()->error('Bluesoft lookup failed', [
+                    'barcode' => $barcode,
+                    'status' => $response->status(),
+                ]);
+            }
 
-            return null;
+            return CatalogLookupResult::fromHttpError($response->status());
         }
 
         $data = $response->json();
         $name = data_get($data, 'description');
 
         if (! is_string($name) || trim($name) === '') {
-            return null;
+            return new CatalogLookupResult(CatalogLookupResult::NOT_FOUND);
         }
 
-        return [
+        return new CatalogLookupResult('Produto encontrado.', [
             'name' => $name,
             'description' => Arr::get($data, 'ncm.full_description'),
             'brand' => Arr::get($data, 'brand.name'),
             'category' => Arr::get($data, 'category.description'),
             'weight' => Arr::get($data, 'package.quantity'),
             'thumbnail' => Arr::get($data, 'thumbnail'),
-        ];
-
+        ]);
     }
 }
