@@ -191,10 +191,19 @@ class Sale extends Model
      */
     public static function sumNetReceived(Builder $salesQuery): float
     {
-        $net = SalePayment::query()
+        return (float) static::netReceivedQuery($salesQuery)->value('net');
+    }
+
+    public static function netReceivedQuery(Builder $salesQuery): Builder
+    {
+        return SalePayment::on($salesQuery->getModel()->getConnectionName())
             ->whereIn('sale_id', (clone $salesQuery)->select('sales.id'))
-            ->selectRaw("COALESCE(SUM(CASE WHEN type = 'payment' THEN amount WHEN type = 'refund' THEN -amount ELSE 0 END), 0) as net")
-            ->value('net');
+            ->selectRaw("COALESCE(SUM(CASE WHEN type = 'payment' THEN amount WHEN type = 'refund' THEN -amount ELSE 0 END), 0) as net");
+    }
+
+    public function scopePaidPurchases(Builder $query): Builder
+    {
+        return $query->where('status', 'confirmed')->where('payment_status', self::PAYMENT_PAID);
 
         return (float) $net;
     }

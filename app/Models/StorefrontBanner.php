@@ -7,10 +7,11 @@ use Illuminate\Support\Facades\Storage;
 
 class StorefrontBanner extends Model
 {
-    protected $fillable = ['title', 'subtitle', 'link', 'image_path', 'sort', 'is_active'];
+    protected $fillable = ['title', 'show_title', 'subtitle', 'link', 'image_path', 'sort', 'is_active'];
 
     protected $casts = [
         'is_active' => 'boolean',
+        'show_title' => 'boolean',
         'sort' => 'integer',
     ];
 

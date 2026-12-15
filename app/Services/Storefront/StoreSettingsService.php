@@ -114,12 +114,7 @@ class StoreSettingsService
             throw ValidationException::withMessages(['banner_image' => 'A vitrine admite no máximo 5 banners.']);
         }
 
-        $validated = Validator::make($input, [
-            'title' => 'nullable|string|max:80',
-            'subtitle' => 'nullable|string|max:180',
-            'link' => 'nullable|string|max:240',
-        ])->validate();
-
+        $validated = $this->bannerDetails($input);
         $sort = (int) StorefrontBanner::query()->max('sort') + 1;
 
         return StorefrontBanner::query()->create([
@@ -128,6 +123,11 @@ class StoreSettingsService
             'sort' => $sort,
             'is_active' => true,
         ]);
+    }
+
+    public function updateBanner(int $id, array $input): void
+    {
+        StorefrontBanner::query()->findOrFail($id)->update($this->bannerDetails($input));
     }
 
     public function deleteBanner(int $id): void
@@ -162,6 +162,16 @@ class StoreSettingsService
         ])->validate();
 
         return $file->storeAs('storefront', $name.'-'.uniqid().'.'.$file->guessExtension(), 'public');
+    }
+
+    private function bannerDetails(array $input): array
+    {
+        return Validator::make($input, [
+            'title' => 'nullable|string|max:80',
+            'show_title' => 'sometimes|boolean',
+            'subtitle' => 'nullable|string|max:180',
+            'link' => 'nullable|string|max:240',
+        ])->validate();
     }
 
     private function syncCentral(StoreSetting $row): void

@@ -372,6 +372,39 @@
             @endif
         </section>
 
+        <section aria-labelledby="storefront-ranking-title">
+            <div class="sd-card-head">
+                <h2 id="storefront-ranking-title">Produtos na vitrine</h2>
+                <span>Últimos {{ $data['meta']['period_days'] }} dias</span>
+            </div>
+            <div class="sd-grid three">
+                @foreach ([
+                    'views' => ['Mais acessados', 'Aberturas dos detalhes', 'Nenhum detalhe aberto no período.'],
+                    'cart' => ['Mais adicionados à sacola', 'Adições feitas na vitrine', 'Nenhuma adição no período.'],
+                    'purchases' => ['Mais comprados pelo chat', 'Unidades em pedidos pagos, com trocas e devoluções', 'Nenhuma compra paga no período.'],
+                ] as $metric => [$title, $description, $empty])
+                    <section class="sd-card">
+                        <div class="sd-card-head">
+                            <div>
+                                <h2>{{ $title }}</h2>
+                                <span>{{ $description }}</span>
+                            </div>
+                        </div>
+                        <div class="sd-list">
+                            @forelse ($data['storefront'][$metric] as $item)
+                                <div class="sd-row">
+                                    <div class="meta"><strong>{{ $item['name'] }}</strong></div>
+                                    <span class="sd-pill">{{ number_format($item['total'], 0, ',', '.') }}</span>
+                                </div>
+                            @empty
+                                <div class="sd-empty">{{ $empty }}</div>
+                            @endforelse
+                        </div>
+                    </section>
+                @endforeach
+            </div>
+        </section>
+
         <div class="sd-grid three">
             <section class="sd-card">
                 <div class="sd-card-head">

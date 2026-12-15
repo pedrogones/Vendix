@@ -12,7 +12,6 @@ class ThemeSettings
         'primary' => '#2F5D50',
         'accent' => '#D4A017',
         'background' => '#F3F1EC',
-        'banner_background' => null,
         'typeface' => 'modern',
         'density' => 'standard',
         'headline' => null,
@@ -33,13 +32,13 @@ class ThemeSettings
 
     public static function validated(array $settings, bool $adjustContrast = false): array
     {
+        unset($settings['banner_background']);
         $hex = ['required', 'string', 'regex:/\A#[0-9a-fA-F]{6}\z/'];
         $theme = Validator::make(['theme' => array_replace(self::DEFAULTS, $settings)], [
             'theme' => 'required|array:'.implode(',', array_keys(self::DEFAULTS)),
             'theme.primary' => $hex,
             'theme.accent' => $hex,
             'theme.background' => $hex,
-            'theme.banner_background' => ['nullable', 'string', 'regex:/\A#[0-9a-fA-F]{6}\z/'],
             'theme.typeface' => ['required', Rule::in(array_keys(self::TYPEFACES))],
             'theme.density' => ['required', Rule::in(array_keys(self::DENSITIES))],
             'theme.headline' => 'nullable|string|max:80',
@@ -50,7 +49,6 @@ class ThemeSettings
         foreach (['primary', 'accent', 'background'] as $key) {
             $theme[$key] = strtoupper($theme[$key]);
         }
-        $theme['banner_background'] = filled($theme['banner_background']) ? strtoupper($theme['banner_background']) : null;
 
         if ($adjustContrast) {
             $theme['background'] = self::adjustColor($theme['background'], 255, '#3D4538');
@@ -75,11 +73,6 @@ class ThemeSettings
         $theme['offers_first'] = (bool) $theme['offers_first'];
 
         return $theme;
-    }
-
-    public static function bannerTextColor(string $background): string
-    {
-        return self::contrast($background, '#FFFFFF') >= 4.5 ? '#FFFFFF' : '#000000';
     }
 
     private static function adjustColor(string $color, int $target, string ...$referenceColors): string

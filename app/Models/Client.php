@@ -3,7 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Foundation\Auth\User as Authenticatable;
-use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Client extends Authenticatable
@@ -29,5 +29,8 @@ class Client extends Authenticatable
         return $this->belongsTo(User::class);
     }
 
-
+    public function purchases(): HasMany
+    {
+        return $this->hasMany(Sale::class)->paidPurchases();
+    }
 }

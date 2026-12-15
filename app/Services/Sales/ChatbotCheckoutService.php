@@ -63,6 +63,7 @@ class ChatbotCheckoutService
 
                     $sale = Sale::create([
                         'origin' => 'chatbot',
+                        'client_id' => auth()->user()?->client?->id,
                         'checkout_key' => $key,
                         'buyer_name' => $checkout['buyer_name'],
                         'buyer_phone' => $checkout['buyer_phone'],

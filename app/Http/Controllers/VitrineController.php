@@ -5,11 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\Category;
 use App\Models\Product;
 use App\Services\Cart\CouponService;
+use App\Services\Storefront\ProductMetrics;
+use App\Services\Storefront\StorefrontPageData;
 use App\Services\Storefront\StorefrontThemeService;
 use App\Services\Storefront\StoreSettingsService;
-use App\Services\Storefront\ThemeSettings;
-use App\Services\StorefrontAgent\StorePublicProfile;
-use App\Support\BrMasks;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -20,23 +19,34 @@ class VitrineController extends Controller
     public function __construct(
         private readonly StorefrontThemeService $themes,
         private readonly StoreSettingsService $settings,
-        private readonly StorePublicProfile $profile,
+        private readonly StorefrontPageData $page,
     ) {}
 
     public function index(): View
     {
-        $theme = tenancy()->initialized ? $this->themes->published() : ThemeSettings::DEFAULTS;
+        $query = request()->query('q');
 
-        return view('vitrine.index', $this->storefrontData($theme));
+        return view('vitrine.index', $this->storefrontData() + [
+            'searchQuery' => is_string($query) ? mb_substr(trim($query), 0, 120) : '',
+        ]);
     }
 
     public function coupons(): View
     {
-        $theme = tenancy()->initialized ? $this->themes->published() : ThemeSettings::DEFAULTS;
-
-        return view('vitrine.coupons', $this->storefrontData($theme) + [
+        return view('vitrine.coupons', $this->page->shared() + [
             'coupons' => app(CouponService::class)->activeList(),
         ]);
+    }
+
+    public function recordProductView(string $productId, ProductMetrics $metrics): Response
+    {
+        $id = filter_var($productId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        abort_if($id === false, 404);
+
+        $product = Product::query()->where('is_active', true)->findOrFail($id);
+        $metrics->recordDetailView($product);
+
+        return response()->noContent();
     }
 
     public function preview(Request $request, string $token): Response
@@ -52,7 +62,7 @@ class VitrineController extends Controller
         ]);
     }
 
-    private function storefrontData(array $theme, bool $preview = false): array
+    private function storefrontData(?array $theme = null, bool $preview = false): array
     {
         $products = Product::query()
             ->with(['image', 'category'])
@@ -92,31 +102,15 @@ class VitrineController extends Controller
                 Schema::hasColumn('categories', 'image_path') ? 'image_path' : null,
             ])));
 
-        $setting = tenancy()->initialized ? $this->settings->current() : null;
-        $company = $this->profile->toArray();
-        $heroColor = $setting?->hero_fallback ?: $theme['primary'];
-        $phone = BrMasks::digits($company['phone']);
-        $whatsappNumber = match (strlen($phone)) {
-            10, 11 => '55'.$phone,
-            12, 13 => str_starts_with($phone, '55') ? $phone : null,
-            default => null,
-        };
-
-        return [
+        return $this->page->shared($theme, $promotionalProducts->isNotEmpty()) + [
             'banners' => $this->settings->activeBanners(),
             'categories' => $categories,
             'categoryPhotos' => $categoryPhotos,
-            'company' => $company,
             'featuredProduct' => $productsWithPhotos->first(fn (Product $product): bool => $product->stock > 0),
-            'faviconUrl' => $setting?->faviconUrl() ?: asset_('assets/favicon-32x32.png'),
-            'heroColor' => $heroColor,
-            'logoUrl' => $setting?->logoUrl() ?: asset_('assets/brand/logo-c.png'),
             'products' => $products,
             'promotionalProducts' => $promotionalProducts,
-            'setting' => $setting,
-            'theme' => $theme,
             'preview' => $preview,
-            'whatsappUrl' => $whatsappNumber ? 'https://wa.me/'.$whatsappNumber : null,
+            'isCatalog' => true,
         ];
     }
 }

@@ -30,6 +30,10 @@ Route::middleware(RequireStore::class)->group(function (): void {
     Route::post('/chatbot/message', [ChatbotController::class, 'message'])
         ->middleware('throttle:chatbot')
         ->name('chatbot.message');
+    Route::post('/vitrine/produtos/{productId}/visualizacoes', [VitrineController::class, 'recordProductView'])
+        ->whereNumber('productId')
+        ->middleware('throttle:storefront-views')
+        ->name('storefront.products.views');
     Route::get('/vitrine/carrinho', [StorefrontCartController::class, 'show'])->name('storefront.cart.show');
     Route::post('/vitrine/carrinho/itens', [StorefrontCartController::class, 'add'])
         ->middleware('throttle:chatbot')

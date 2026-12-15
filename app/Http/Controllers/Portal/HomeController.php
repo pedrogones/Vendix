@@ -53,7 +53,7 @@ class HomeController extends Controller
             : 'Vi os pacotes no site e quero combinar o que faz sentido para a operação.';
 
         return <<<TXT
-Olá, Vendix! Quero contratar o Motor Central e abrir uma loja.
+Olá, Vendix! Quero abrir minha loja com o Vendix.
 {$planLine}
 
 Nome da loja:
