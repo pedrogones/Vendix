@@ -42,6 +42,8 @@ composer install --no-dev --optimize-autoloader &&
 bash scripts/aplicar-entregas.sh --tenancy
 ```
 
+O Composer instala as dependências PHP e prepara o Filament. O servidor usa os arquivos de `public/build` versionados no Git. Quando houver mudanças no frontend, gere o build no ambiente de desenvolvimento com `npm ci && npm run build` e inclua os arquivos atualizados no commit.
+
 Se o Git acusar divergência, use `git fetch origin` e `git log --left-right --oneline HEAD...origin/main` para identificar os commits exclusivos. Use `git diff --name-only --diff-filter=U` para saber se há arquivos com conflito em uma fusão em andamento. Preserve os commits locais, as configurações da hospedagem e o diretório `storage` ao alinhar o checkout de produção com a `main`. Use `composer update` no desenvolvimento quando for necessário atualizar as dependências e versionar o novo lock.
 
 O pós-deploy confere as versões do Filament e do Livewire e republica os assets do painel antes das migrations. O script aplica o esquema da Central e depois atualiza lojas ativas e suspensas. Ele preserva os bloqueios do cache da Central e sinaliza a reinicialização dos workers. Mantenha a fila sob um gerenciador de processos que relance o worker. Para atualizar uma loja específica, use `php artisan vendix:migrate-stores --store=loja-original --force`. O modo `VENDIX_TENANCY=false` mantém a operação de loja única durante a preparação. Use `--dry-run` no script para listar os comandos.
