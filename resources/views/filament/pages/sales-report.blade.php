@@ -4,7 +4,7 @@
             .report-summary {
                 display: grid;
                 gap: 14px;
-                grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+                grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
             }
 
             .summary-card {
@@ -84,7 +84,7 @@
                 border-radius: 18px;
                 border: 1px solid rgba(15, 23, 42, 0.12);
                 background: #fff;
-                overflow: hidden;
+                overflow-x: auto;
                 box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
             }
 
@@ -156,6 +156,27 @@
             .report-table .right {
                 text-align: right;
             }
+
+            .report-sales-summary {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                justify-content: space-between;
+                gap: .5rem;
+                margin-bottom: .75rem;
+                font-size: .875rem;
+            }
+
+            .report-pagination {
+                margin-top: .75rem;
+            }
+
+            .report-filter-actions {
+                display: flex;
+                flex-wrap: wrap;
+                gap: .5rem;
+                margin-top: .75rem;
+            }
         </style>
     @endonce
 
@@ -164,7 +185,7 @@
             <div class="space-y-4">
                 {{ $this->form }}
 
-                <div class="flex flex-wrap gap-2" style="margin-top: .75rem">
+                <div class="report-filter-actions">
                     <x-filament::button wire:click="applyFilters" color="primary">
                         Gerar relatório
                     </x-filament::button>
@@ -231,27 +252,21 @@
         <x-filament::section style="margin-top: .75rem" heading="Vendas">
             @if (!empty($report['sales']) && $report['sales']->count())
                 @php
-                    $statusClasses = [
-                        'confirmed' => 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-200',
-                        'draft' => 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-200',
-                        'canceled' => 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-200',
+                    $statusColors = [
+                        'confirmed' => 'success',
+                        'draft' => 'warning',
+                        'canceled' => 'danger',
                     ];
+                    $displayCount = $report['sales']->count();
                     $displayTotal = $report['sales']->sum('total');
                 @endphp
 
-                <div class="flex flex-wrap items-center justify-between gap-3 pb-3">
-                    <div>
-                        <div class="text-sm font-semibold text-gray-800 dark:text-gray-200">Lista de vendas</div>
-                        <div class="text-xs text-gray-500 dark:text-gray-400">
-                            {{ $report['sales']->count() }} vendas exibidas
-                        </div>
-                    </div>
-                    <div class="inline-flex items-center gap-2 rounded-full border border-gray-200/80 bg-white/70 px-3 py-1 text-xs text-gray-600 dark:border-white/10 dark:bg-white/5 dark:text-gray-300">
-                        Total exibido: <span class="font-semibold text-gray-900 dark:text-white">R$ {{ number_format($displayTotal, 2, ',', '.') }}</span>
-                    </div>
+                <div class="report-sales-summary">
+                    <span>{{ $displayCount }} {{ $displayCount === 1 ? 'venda exibida' : 'vendas exibidas' }}</span>
+                    <span class="summary-pill">Total da página <strong>R$ {{ number_format($displayTotal, 2, ',', '.') }}</strong></span>
                 </div>
 
-                <div class="overflow-x-auto report-table-wrap">
+                <div class="report-table-wrap">
                     <table class="report-table">
                         <thead>
                             <tr>
@@ -284,18 +299,20 @@
                                         R$ {{ number_format($sale->total, 2, ',', '.') }}
                                     </td>
                                     <td>
-                                        <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold {{ $statusClasses[$sale->status] ?? 'bg-gray-100 text-gray-700 dark:bg-white/10 dark:text-gray-200' }}">
+                                        <x-filament::badge size="sm" :color="$statusColors[$sale->status] ?? 'gray'">
                                             {{ $report['status_labels'][$sale->status] ?? $sale->status }}
-                                        </span>
+                                        </x-filament::badge>
                                     </td>
                                 </tr>
                             @endforeach
                         </tbody>
                     </table>
                 </div>
-                <div class="mt-3">
-                    {{ $report['sales']->links('pagination::tailwind') }}
-                </div>
+                @if ($report['sales']->hasPages())
+                    <div class="report-pagination" wire:key="report-sales-pagination">
+                        <x-filament::pagination :paginator="$report['sales']->onEachSide(1)" />
+                    </div>
+                @endif
             @else
                 <div class="rounded-lg border border-dashed border-gray-300 bg-gray-50 p-6 text-center text-sm text-gray-500">
                     Nenhuma venda encontrada para os filtros selecionados.
@@ -307,7 +324,7 @@
             <p class="text-sm text-gray-500 dark:text-gray-400" style="margin-bottom: .75rem">
                 Os valores entram no dia do lançamento, inclusive quando a venda foi confirmada em outro dia.
             </p>
-            <div class="overflow-x-auto report-table-wrap">
+            <div class="report-table-wrap">
                 <table class="report-table">
                     <thead>
                         <tr>
@@ -335,9 +352,11 @@
                     </tbody>
                 </table>
             </div>
-            <div class="mt-3">
-                {{ $report['payments']->links('pagination::tailwind') }}
-            </div>
+            @if ($report['payments']->hasPages())
+                <div class="report-pagination" wire:key="report-payments-pagination">
+                    <x-filament::pagination :paginator="$report['payments']->onEachSide(1)" />
+                </div>
+            @endif
         </x-filament::section>
     </div>
 </x-filament-panels::page>

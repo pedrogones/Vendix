@@ -6,7 +6,7 @@ use App\Filament\Pages\CashRegister;
 use App\Filament\Pages\ControlPanel;
 use App\Filament\Pages\SalesDashboard;
 use App\Filament\Pages\SalesReport;
-use App\Models\Product;
+use App\Filament\Pages\StockAlerts;
 use App\Models\Sale;
 use App\Models\SalePayment;
 use App\Models\User;
@@ -142,6 +142,55 @@ class SalesActivityTest extends TestCase
         $this->assertNull($draft->refresh()->confirmed_at);
         $this->assertSame(1, $sale->payments()->count());
         $this->assertSame(0.0, app(SalesReportService::class)->build([])['totals']['received']);
+    }
+
+    public function test_report_paginates_sales_and_payments_independently(): void
+    {
+        $product = app(ProductWriteService::class)->save([
+            'name' => 'Água mineral', 'slug' => 'agua-mineral', 'price' => 5, 'stock' => 12, 'is_active' => true,
+        ]);
+        app(CashSessionService::class)->open(100);
+
+        for ($index = 0; $index < 11; $index++) {
+            $sale = Sale::create(['user_id' => auth()->id()]);
+            app(SaleItemService::class)->add($sale, $product->id, 1);
+            app(ConfirmSaleService::class)->confirm($sale);
+            app(RecordSalePaymentService::class)->record($sale, [['method' => 'pix', 'amount' => 5]]);
+        }
+
+        Livewire::test(SalesReport::class)
+            ->assertSeeHtml('class="fi-pagination"')
+            ->assertSeeHtml('wire:key="report-sales-pagination"')
+            ->assertSeeHtml('wire:key="report-payments-pagination"')
+            ->assertViewHas('report', fn (array $report): bool => $report['sales']->firstItem() === 1
+                && $report['payments']->firstItem() === 1)
+            ->call('nextPage', 'page')
+            ->assertViewHas('report', fn (array $report): bool => $report['sales']->firstItem() === 11
+                && $report['payments']->firstItem() === 1)
+            ->call('nextPage', 'paymentsPage')
+            ->assertViewHas('report', fn (array $report): bool => $report['sales']->firstItem() === 11
+                && $report['payments']->firstItem() === 11)
+            ->call('clearFilters')
+            ->assertViewHas('report', fn (array $report): bool => $report['sales']->firstItem() === 1
+                && $report['payments']->firstItem() === 1);
+    }
+
+    public function test_stock_alerts_render_native_cards_and_keep_the_restock_action(): void
+    {
+        $product = app(ProductWriteService::class)->save([
+            'name' => 'Gelo', 'slug' => 'gelo', 'price' => 8, 'stock' => 2, 'min_stock' => 4, 'is_active' => true,
+        ]);
+
+        Livewire::test(StockAlerts::class)
+            ->assertSeeHtml('fi-wi-stats-overview-stat')
+            ->assertSee('Itens com estoque baixo')
+            ->assertSee('Produtos ativos')
+            ->assertCanSeeTableRecords([$product])
+            ->callTableAction('restock', $product, data: ['quantity' => 3])
+            ->assertHasNoErrors()
+            ->assertCanNotSeeTableRecords([$product]);
+
+        $this->assertSame(5, $product->refresh()->stock);
     }
 
     private function draft(): Sale
