@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Stancl\Tenancy\Contracts\TenantWithDatabase;
 use Stancl\Tenancy\Database\Concerns\HasDatabase;
 use Stancl\Tenancy\Database\Concerns\HasDomains;
@@ -30,8 +31,13 @@ class Store extends Tenant implements TenantWithDatabase
     {
         return [
             'id', 'slug', 'name', 'status', 'tenancy_db_name', 'owner_name',
-            'owner_email', 'cnpj', 'phone', 'address', 'adopted',
+            'owner_email', 'store_owner_id', 'cnpj', 'phone', 'address', 'adopted',
         ];
+    }
+
+    public function owner(): BelongsTo
+    {
+        return $this->belongsTo(StoreOwner::class, 'store_owner_id');
     }
 
     public function company(): array

@@ -13,6 +13,7 @@ use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SalePayment;
 use App\Models\Store;
+use App\Models\StoreOwner;
 use App\Models\StorefrontThemeVersion;
 use App\Models\User;
 use App\Services\AssistantHistory;
@@ -113,11 +114,11 @@ class StoreIsolationTest extends TestCase
 
         $this->actingAs($admin, 'central');
         Filament::setCurrentPanel(Filament::getPanel('central'));
+        $profile = StoreOwner::query()->create(['name' => 'Dono da Loja Dois', 'email' => 'dono@example.test']);
         Livewire::withHeaders(['Host' => 'central.vendix.test'])
             ->test(CreateStore::class)
             ->fillForm([
-                'slug' => 'loja-dois', 'name' => 'Loja Dois', 'owner_name' => 'Dono da Loja Dois',
-                'owner_email' => 'dono@example.test',
+                'slug' => 'loja-dois', 'name' => 'Loja Dois', 'store_owner_id' => $profile->id,
             ])
             ->call('create')
             ->assertHasNoFormErrors();

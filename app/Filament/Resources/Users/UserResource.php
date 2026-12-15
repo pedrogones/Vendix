@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Users;
 use App\Filament\Resources\BaseAclResource;
 use App\Filament\Resources\Users\Pages\ManageUsers;
 use App\Models\User;
+use App\Support\BrMasks;
 use BackedEnum;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
@@ -79,6 +80,9 @@ class UserResource extends BaseAclResource
                     ->schema([
                         TextEntry::make('name')->label('Nome'),
                         TextEntry::make('email')->label('E-mail'),
+                        TextEntry::make('cpf')->label('CPF')->formatStateUsing(fn (?string $state) => BrMasks::formatCpf($state))->placeholder('—'),
+                        TextEntry::make('phone')->label('Telefone')->formatStateUsing(fn (?string $state) => BrMasks::formatPhone($state))->placeholder('—'),
+                        TextEntry::make('birth_date')->label('Data de nascimento')->date('d/m/Y')->placeholder('—'),
                     ]),
 
                 Section::make('Perfis (Roles)')

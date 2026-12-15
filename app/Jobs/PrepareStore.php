@@ -19,7 +19,12 @@ class PrepareStore implements ShouldBeUnique, ShouldQueue
 
     public int $uniqueFor = 3600;
 
-    public function __construct(public string $storeId, public bool $inviteOnly = false) {}
+    public bool $resetPassword = false;
+
+    public function __construct(public string $storeId, public bool $inviteOnly = false, bool $resetPassword = false)
+    {
+        $this->resetPassword = $resetPassword;
+    }
 
     public function uniqueId(): string
     {
@@ -34,6 +39,6 @@ class PrepareStore implements ShouldBeUnique, ShouldQueue
             $manager->prepare($store);
         }
 
-        $invitation->send($store->refresh(), $manager);
+        $invitation->send($store->refresh(), $manager, $this->resetPassword);
     }
 }

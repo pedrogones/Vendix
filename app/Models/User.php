@@ -31,6 +31,9 @@ class User extends Authenticatable implements HasAvatar, FilamentUser
         'name',
         'email',
         'password',
+        'cpf',
+        'phone',
+        'birth_date',
         'archive_id',
         'custom_fields',
         'avatar_url'
@@ -55,6 +58,7 @@ class User extends Authenticatable implements HasAvatar, FilamentUser
     {
         return [
             'email_verified_at' => 'datetime',
+            'birth_date' => 'date',
             'password' => 'hashed',
         ];
     }

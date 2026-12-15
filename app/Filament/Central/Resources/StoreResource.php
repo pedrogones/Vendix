@@ -7,10 +7,12 @@ use App\Filament\Central\Resources\StoreResource\Pages\EditStore;
 use App\Filament\Central\Resources\StoreResource\Pages\ListStores;
 use App\Jobs\PrepareStore;
 use App\Models\Store;
+use App\Models\StoreOwner;
 use App\Support\BrMasks;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
@@ -39,10 +41,18 @@ class StoreResource extends Resource
                 ->suffix('.'.config('tenancy.store_domain'))
                 ->regex('/\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\z/')
                 ->disabledOn('edit')->required()->maxLength(63)->unique(ignoreRecord: true),
+            Select::make('store_owner_id')->label('Proprietário da loja')
+                ->relationship('owner', 'name')->searchable(['name', 'email'])
+                ->getOptionLabelFromRecordUsing(fn (StoreOwner $record): string => "{$record->name} ({$record->email})")
+                ->createOptionForm(fn (Schema $schema): Schema => StoreOwnerResource::form($schema->operation('create')))
+                ->createOptionModalHeading('Novo proprietário')
+                ->createOptionUsing(fn (array $data): int => StoreOwner::query()->create($data)->getKey())
+                ->required()->visibleOn('create')
+                ->helperText('O proprietário terá o perfil Admin na loja.'),
             TextInput::make('owner_name')->label('Nome do responsável')
-                ->required(fn (?Store $record): bool => ! $record?->adopted)->maxLength(255),
+                ->required(fn (?Store $record): bool => ! $record?->adopted)->maxLength(255)->visibleOn('edit'),
             TextInput::make('owner_email')->label('E-mail do responsável')->email()
-                ->required(fn (?Store $record): bool => ! $record?->adopted)->maxLength(255)
+                ->required(fn (?Store $record): bool => ! $record?->adopted)->maxLength(255)->visibleOn('edit')
                 ->helperText(fn (string $operation): ?string => $operation === 'edit'
                     ? 'Em uma loja já provisionada, use o e-mail de uma conta administradora da própria loja.'
                     : null),
@@ -93,6 +103,15 @@ class StoreResource extends Resource
                     ->action(function (Store $record): void {
                         PrepareStore::dispatch($record->id, inviteOnly: true)->onConnection('database');
                         Notification::make()->success()->title('Convite encaminhado para envio')->send();
+                    }),
+                Action::make('resetOwnerPassword')->label('Enviar redefinição de senha')
+                    ->icon(Heroicon::OutlinedKey)
+                    ->visible(fn (Store $record): bool => $record->status === Store::ACTIVE && filled($record->owner_email))
+                    ->requiresConfirmation()
+                    ->modalDescription(fn (Store $record): string => "O link para redefinir a senha desta loja será enviado para {$record->owner_email}.")
+                    ->action(function (Store $record): void {
+                        PrepareStore::dispatch($record->id, inviteOnly: true, resetPassword: true)->onConnection('database');
+                        Notification::make()->success()->title('Redefinição encaminhada para envio')->send();
                     }),
                 Action::make('suspend')->label('Suspender')->requiresConfirmation()
                     ->visible(fn (Store $record): bool => $record->status === Store::ACTIVE)

@@ -6,22 +6,28 @@ use App\Filament\Central\Pages\CentralDashboard;
 use App\Filament\Central\Pages\Integrations;
 use App\Filament\Central\Resources\CentralAdminResource\Pages\ManageCentralAdmins;
 use App\Filament\Central\Resources\PlatformPlanResource\Pages\ManagePlatformPlans;
+use App\Filament\Central\Resources\StoreResource\Pages\CreateStore;
 use App\Filament\Central\Resources\StoreResource\Pages\EditStore;
+use App\Filament\Central\Resources\StoreResource\Pages\ListStores;
 use App\Jobs\PrepareStore;
 use App\Models\CentralAdmin;
 use App\Models\CentralIntegration;
 use App\Models\PlatformPlan;
 use App\Models\SalePayment;
 use App\Models\Store;
+use App\Models\StoreOwner;
 use App\Models\User;
 use App\Services\Ai\AgentContext;
 use App\Services\Ai\GeminiAgent;
 use App\Services\Ai\GeminiCredentials;
 use App\Services\Products\GeminiProductLookup;
 use App\Tenancy\CentralQueueHealth;
+use App\Tenancy\StoreInvitation;
 use App\Tenancy\StoreManager;
 use Carbon\CarbonImmutable;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Illuminate\Cache\RateLimiter;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
@@ -35,6 +41,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -212,6 +219,112 @@ class CentralPanelTest extends TestCase
             ->assertNotFound()
             ->assertSee('Loja indisponível')
             ->assertSee('href="http://'.self::HOST.'/"', false);
+    }
+
+    public function test_store_creation_supports_a_new_or_existing_owner(): void
+    {
+        $this->signIn();
+        Queue::fake();
+
+        $this->get('http://'.self::HOST.'/central/proprietarios')->assertOk()->assertSee('Novo proprietário');
+        $firstForm = Livewire::test(CreateStore::class)
+            ->callAction(TestAction::make('createOption')->schemaComponent('store_owner_id', 'form'), data: [
+                'name' => 'Proprietária Exemplo',
+                'email' => 'proprietaria@example.test',
+                'cpf' => '529.982.247-25',
+                'phone' => '(83) 90000-0000',
+                'birth_date' => '1985-04-09',
+                'password' => 'SenhaInicialTeste-21',
+                'password_confirmation' => 'SenhaInicialTeste-21',
+            ])
+            ->assertHasNoActionErrors();
+
+        $owner = StoreOwner::query()->sole();
+        $this->assertSame($owner->id, (int) $firstForm->get('data.store_owner_id'));
+        $this->assertSame('52998224725', $owner->cpf);
+        $this->assertSame('83900000000', $owner->phone);
+        $this->assertSame('1985-04-09', $owner->birth_date->toDateString());
+        $this->assertTrue(Hash::check('SenhaInicialTeste-21', $owner->password));
+        $this->assertArrayNotHasKey('password', $owner->toArray());
+        $this->assertFalse(CentralAdmin::query()->where('email', $owner->email)->exists());
+
+        $firstForm->fillForm(['name' => 'Primeira loja', 'slug' => 'primeira-loja'])->call('create')->assertHasNoFormErrors();
+        Livewire::test(CreateStore::class)
+            ->fillForm(['name' => 'Segunda loja', 'slug' => 'segunda-loja', 'store_owner_id' => $owner->id])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame(2, $owner->stores()->where('owner_email', $owner->email)->count());
+        $this->assertSame(2, $owner->stores()->where('owner_name', $owner->name)->count());
+        Queue::assertPushed(PrepareStore::class, 2);
+
+        $store = $owner->stores()->firstOrFail();
+        $store->update(['status' => Store::ACTIVE]);
+        Livewire::test(ListStores::class)->callTableAction('resetOwnerPassword', $store)->assertHasNoTableActionErrors();
+        Queue::assertPushed(PrepareStore::class, fn (PrepareStore $job): bool => $job->storeId === $store->id && $job->inviteOnly && $job->resetPassword);
+    }
+
+    public function test_owner_access_emails_and_password_reset_are_bound_to_each_store(): void
+    {
+        $this->enableCentralQueueStorage();
+        $this->app->instance(RateLimiter::class, new RateLimiter(Cache::store('array')));
+        config(['app.url' => 'http://'.self::HOST, 'mail.default' => 'array']);
+
+        $initialPassword = 'SenhaInicialTeste-39';
+        $owner = StoreOwner::query()->create([
+            'name' => 'Conta Proprietária', 'email' => 'dona@example.test', 'cpf' => '52998224725',
+            'phone' => '83900000000', 'birth_date' => '1985-04-09', 'password' => $initialPassword,
+        ]);
+        $manager = app(StoreManager::class);
+        $invitation = app(StoreInvitation::class);
+
+        foreach (['loja-verde', 'loja-dourada'] as $slug) {
+            $this->createStore('Loja '.$slug, $slug, Store::PENDING);
+            $store = Store::query()->where('slug', $slug)->sole();
+            $store->update(['store_owner_id' => $owner->id, 'owner_name' => $owner->name, 'owner_email' => $owner->email]);
+            $store->domains()->create(['domain' => $slug.'.vendix.test']);
+
+            (new PrepareStore($store->id))->handle($manager, $invitation);
+            $this->assertSame(Store::ACTIVE, $store->refresh()->status);
+
+            $manager->inStore($store, function () use ($owner, $initialPassword): void {
+                $user = User::query()->sole();
+                $this->assertTrue($user->hasRole('Admin'));
+                $this->assertTrue($user->canAccessPanel(Filament::getPanel('admin')));
+                $this->assertTrue($user->can('edit-products'));
+                $this->assertSame($owner->email, $user->email);
+                $this->assertSame($owner->cpf, $user->cpf);
+                $this->assertSame($owner->phone, $user->phone);
+                $this->assertSame($owner->birth_date->toDateString(), $user->birth_date->toDateString());
+                $this->assertTrue(Hash::check($initialPassword, $user->password));
+                $this->assertTrue(auth()->guard('web')->validate(['email' => $owner->email, 'password' => $initialPassword]));
+            });
+        }
+
+        $first = Store::query()->where('slug', 'loja-verde')->sole();
+        $second = Store::query()->where('slug', 'loja-dourada')->sole();
+        $transport = Mail::mailer('array')->getSymfonyTransport();
+        $this->assertCount(2, $transport->messages());
+        $welcome = $transport->messages()->first()->getOriginalMessage();
+        $this->assertSame('Sua loja está pronta no Vendix', $welcome->getSubject());
+        $this->assertStringContainsString($first->publicUrl('/admin/login'), $welcome->getHtmlBody());
+        $this->assertStringNotContainsString($initialPassword, $welcome->getTextBody());
+
+        (new PrepareStore($first->id, inviteOnly: true, resetPassword: true))->handle($manager, $invitation);
+        $reset = $transport->messages()->last()->getOriginalMessage();
+        $this->assertSame('Redefina sua senha no Vendix', $reset->getSubject());
+        $this->assertSame($owner->email, $reset->getTo()[0]->getAddress());
+        $link = Str::afterLast(trim($reset->getTextBody()), "\n");
+        $this->assertStringStartsWith($first->publicUrl('/convite?'), $link);
+
+        $this->get($second->publicUrl('/convite?'.parse_url($link, PHP_URL_QUERY)))->assertNotFound();
+        $this->get($link)->assertOk()->assertHeader('Referrer-Policy', 'no-referrer')->assertSee('Redefinir senha');
+        $password = ['password' => 'SenhaRedefinida-82', 'password_confirmation' => 'SenhaRedefinida-82'];
+        $this->post($link, $password)->assertRedirect($first->publicUrl('/admin/login'));
+        $this->postJson($link, $password)->assertUnprocessable();
+
+        $this->assertTrue($manager->inStore($first, fn (): bool => Hash::check($password['password'], User::query()->sole()->password)));
+        $this->assertTrue($manager->inStore($second, fn (): bool => Hash::check($initialPassword, User::query()->sole()->password)));
     }
 
     public function test_central_gemini_key_is_encrypted_and_shared_by_all_gemini_contexts(): void

@@ -13,7 +13,7 @@ class RedirectClientFromFilament
         $user = Auth::user();
 
         if ($user) {
-            if (! $user->hasAnyRole()) {
+            if ($user->roles->isEmpty()) {
                 $user->assignRole('Cliente');
             }
 
@@ -25,5 +25,4 @@ class RedirectClientFromFilament
 
         return $next($request);
     }
-
 }

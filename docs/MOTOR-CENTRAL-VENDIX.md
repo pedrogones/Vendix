@@ -14,7 +14,11 @@ A central administra o cadastro e o ciclo de vida das lojas. Cada loja usa o pai
     php artisan vendix:central-admin responsavel@example.com --name="Administrador da plataforma"
     php artisan queue:work database --timeout=600 --tries=3
 
-Em /central, abra Lojas e cadastre nome, subdomínio e responsável. O worker cria o banco, roda migrations, configura os papéis e envia o convite de senha. A loja fica indisponível enquanto o preparo não terminar. Use Tentar novamente para retomar uma criação com falha ou Reenviar convite se a loja já estiver ativa.
+Em **Lojas → Nova loja**, informe nome e subdomínio e selecione um proprietário. Use o botão **+** ao lado do seletor para criar um proprietário na hora, ou cadastre-o em **Proprietários**. O cadastro aceita nome, e-mail, CPF, telefone, data de nascimento e senha inicial opcional.
+
+O worker cria o banco da loja, roda as migrations, copia o proprietário como primeiro usuário com perfil **Admin** e envia um e-mail de boas-vindas. O proprietário entra em `/admin/login` com seu e-mail e a senha inicial, se definida, ou com a senha criada pelo link recebido. Cada loja gerencia sua própria senha depois do cadastro. Use **Tentar novamente** para retomar um provisionamento com falha.
+
+Para uma loja ativa, use **Reenviar convite** ou **Enviar redefinição de senha** nas ações da loja. Essas mensagens usam o SMTP do Vendix e a fila da Central. Configure `MAIL_MAILER=smtp`, `MAIL_HOST`, `MAIL_PORT`, as credenciais SMTP e `MAIL_FROM_ADDRESS` no `.env` para fazer a entrega. O link expira em uma hora e serve apenas para a loja indicada no e-mail.
 
 O Apache usa a regra do projeto para encaminhar /storage ao Laravel. No Nginx ou em outro servidor, encaminhe /storage e /media ao front controller ou remova o atalho público de arquivos legados do document root da central. O caminho storage/app/tenants deve ficar fora do document root.
 

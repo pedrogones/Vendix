@@ -1,9 +1,9 @@
 @extends('portal.layout')
 
-@section('title', 'Definir senha')
+@section('title', $resetPassword ? 'Redefinir senha' : 'Definir senha')
 
 @section('content')
-    <p class="auth-kicker">Convite</p>
+    <p class="auth-kicker">{{ $resetPassword ? 'Redefinição de senha' : 'Convite Vendix' }}</p>
     <h1 class="auth-title">Acesse {{ config('app.company.name') }}</h1>
     <p class="auth-lead">Defina a senha para entrar no painel desta loja.</p>
     <form method="POST" class="auth-form">
@@ -19,6 +19,6 @@
         @error('password')
             <div class="auth-alert" role="alert"><p>{{ $message }}</p></div>
         @enderror
-        <button class="btn btn--primary auth-submit" type="submit">Definir senha</button>
+        <button class="btn btn--primary auth-submit" type="submit">{{ $resetPassword ? 'Redefinir senha' : 'Definir senha' }}</button>
     </form>
 @endsection

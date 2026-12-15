@@ -7,6 +7,7 @@ use App\Filament\Central\Pages\Integrations;
 use App\Filament\Central\Pages\StoreQueue;
 use App\Filament\Central\Resources\CentralAdminResource;
 use App\Filament\Central\Resources\PlatformPlanResource;
+use App\Filament\Central\Resources\StoreOwnerResource;
 use App\Filament\Central\Resources\StoreResource;
 use App\Http\Middleware\RequireCentral;
 use Filament\Http\Middleware\Authenticate;
@@ -37,7 +38,7 @@ class CentralPanelProvider extends PanelProvider
             ->authGuard('central')
             ->login()
             ->pages([CentralDashboard::class, Integrations::class, StoreQueue::class])
-            ->resources([StoreResource::class, PlatformPlanResource::class, CentralAdminResource::class])
+            ->resources([StoreResource::class, StoreOwnerResource::class, PlatformPlanResource::class, CentralAdminResource::class])
             ->middleware(['web', DisableBladeIconComponents::class, DispatchServingFilamentEvent::class])
             ->middleware([RequireCentral::class], isPersistent: true)
             ->authMiddleware([Authenticate::class, AuthenticateSession::class], isPersistent: true);
