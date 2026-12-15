@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Store;
 use App\Models\User;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
@@ -15,9 +17,12 @@ class StoreInvitationController extends Controller
 {
     public function show(Request $request)
     {
-        $this->requireStore($request);
+        $store = $this->requireStore($request);
 
-        return response()->view('portal.store-invitation', ['resetPassword' => $request->boolean('reset')])
+        return response()->view('filament.auth.store-invitation', [
+            'storeName' => $store->name,
+            'resetPassword' => $request->boolean('reset'),
+        ])
             ->header('Referrer-Policy', 'no-referrer')
             ->header('Cache-Control', 'no-store');
     }
@@ -25,7 +30,14 @@ class StoreInvitationController extends Controller
     public function accept(Request $request)
     {
         $this->requireStore($request);
-        $data = $request->validate(['password' => ['required', 'confirmed', PasswordRule::min(12)]]);
+        $formUrl = $request->getSchemeAndHttpHost().$request->getRequestUri();
+
+        try {
+            $data = $request->validate(['password' => ['required', 'confirmed', PasswordRule::min(12)]]);
+        } catch (ValidationException $exception) {
+            throw $exception->redirectTo($formUrl);
+        }
+
 
         $status = Password::broker('users')->reset([
             'email' => $request->query('email'),
@@ -37,17 +49,28 @@ class StoreInvitationController extends Controller
         });
 
         if ($status !== Password::PASSWORD_RESET) {
-            throw ValidationException::withMessages(['password' => 'Este link expirou ou já foi usado. Solicite um novo link.']);
+            throw ValidationException::withMessages(['password' => 'Este link expirou ou já foi usado. Solicite um novo link.'])
+                ->redirectTo($formUrl);
         }
 
-        return redirect()->route('filament.admin.auth.login');
+        // Vitrine e painel usam a mesma sessão web da loja.
+        Auth::guard('web')->logoutCurrentDevice();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return redirect()->route('filament.admin.auth.login')
+            ->header('Referrer-Policy', 'no-referrer')
+            ->header('Cache-Control', 'no-store');
     }
 
-    private function requireStore(Request $request): void
+    private function requireStore(Request $request): Store
     {
+        $store = tenant();
         $email = $request->query('email');
 
-        abort_unless(tenancy()->initialized && $request->query('store') === tenant('id')
-            && is_string($email) && strcasecmp($email, (string) tenant('owner_email')) === 0, 404);
+        abort_unless($store instanceof Store && $request->query('store') === $store->id
+            && is_string($email) && strcasecmp($email, (string) $store->owner_email) === 0, 404);
+
+        return $store;
     }
 }

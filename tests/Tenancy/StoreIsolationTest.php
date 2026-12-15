@@ -138,8 +138,8 @@ class StoreIsolationTest extends TestCase
         $message = Mail::mailer('array')->getSymfonyTransport()->messages()->sole();
         $this->assertSame('dono@example.test', $message->getEnvelope()->getRecipients()[0]->getAddress());
         $link = Str::afterLast(trim($message->getOriginalMessage()->getTextBody()), "\n");
-        $this->assertStringStartsWith($second->publicUrl('/convite?'), $link);
-        $this->get($first->publicUrl('/convite?'.parse_url($link, PHP_URL_QUERY)))->assertNotFound();
+        $this->assertStringStartsWith($second->publicUrl('/admin/redefinir-senha?'), $link);
+        $this->get($first->publicUrl('/admin/redefinir-senha?'.parse_url($link, PHP_URL_QUERY)))->assertNotFound();
         $this->get($link)->assertOk()->assertSee('Loja Dois');
         $this->post($link, ['password' => 'Loja2-Nov@Senha', 'password_confirmation' => 'Loja2-Nov@Senha'])
             ->assertRedirect($second->publicUrl('/admin/login'));

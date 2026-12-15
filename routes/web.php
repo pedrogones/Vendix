@@ -6,8 +6,8 @@ use App\Http\Controllers\CustomerAccountController;
 use App\Http\Controllers\OrderStatusController;
 use App\Http\Controllers\Portal\HomeController;
 use App\Http\Controllers\PublicStoreFileController;
-use App\Http\Controllers\StoreInvitationController;
 use App\Http\Controllers\StorefrontCartController;
+use App\Http\Controllers\StoreInvitationController;
 use App\Http\Controllers\VitrineController;
 use App\Http\Middleware\RequireStore;
 use Illuminate\Support\Facades\Route;
@@ -68,6 +68,13 @@ Route::middleware(RequireStore::class)->group(function (): void {
     Route::match(['get', 'post'], 'admin/logout', [ClientAuthController::class, 'logout'])->name('portal.logout');
 
     Route::get('media/{path}', [PublicStoreFileController::class, 'tenant'])->where('path', '.+');
-    Route::get('convite', [StoreInvitationController::class, 'show'])->middleware('signed:relative')->name('store.invitation');
-    Route::post('convite', [StoreInvitationController::class, 'accept'])->middleware(['signed:relative', 'throttle:10,1']);
+
+    Route::middleware(['panel:admin', 'signed:relative'])->group(function (): void {
+        Route::get('admin/redefinir-senha', [StoreInvitationController::class, 'show'])->name('store.invitation');
+        Route::post('admin/redefinir-senha', [StoreInvitationController::class, 'accept'])->middleware('throttle:10,1');
+
+        // A assinatura dos links já enviados inclui o caminho original.
+        Route::get('convite', [StoreInvitationController::class, 'show'])->name('store.invitation.legacy');
+        Route::post('convite', [StoreInvitationController::class, 'accept'])->middleware('throttle:10,1');
+    });
 });

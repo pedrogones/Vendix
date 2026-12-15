@@ -35,6 +35,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Bootstrap\LoadConfiguration;
 use Illuminate\Http\Client\Request;
 use Illuminate\Queue\Events\Looping;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -44,6 +45,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
@@ -308,6 +310,7 @@ class CentralPanelTest extends TestCase
         $welcome = $transport->messages()->first()->getOriginalMessage();
         $this->assertSame('Sua loja está pronta no Vendix', $welcome->getSubject());
         $this->assertStringContainsString($first->publicUrl('/admin/login'), $welcome->getHtmlBody());
+        $this->assertStringContainsString($first->publicUrl('/admin/redefinir-senha?'), $welcome->getHtmlBody());
         $this->assertStringNotContainsString($initialPassword, $welcome->getTextBody());
 
         (new PrepareStore($first->id, inviteOnly: true, resetPassword: true))->handle($manager, $invitation);
@@ -315,15 +318,46 @@ class CentralPanelTest extends TestCase
         $this->assertSame('Redefina sua senha no Vendix', $reset->getSubject());
         $this->assertSame($owner->email, $reset->getTo()[0]->getAddress());
         $link = Str::afterLast(trim($reset->getTextBody()), "\n");
-        $this->assertStringStartsWith($first->publicUrl('/convite?'), $link);
+        $this->assertStringStartsWith($first->publicUrl('/admin/redefinir-senha?'), $link);
 
-        $this->get($second->publicUrl('/convite?'.parse_url($link, PHP_URL_QUERY)))->assertNotFound();
-        $this->get($link)->assertOk()->assertHeader('Referrer-Policy', 'no-referrer')->assertSee('Redefinir senha');
+        $this->get($second->publicUrl('/admin/redefinir-senha?'.parse_url($link, PHP_URL_QUERY)))->assertNotFound();
+        $this->get($first->publicUrl('/admin/redefinir-senha'))->assertForbidden();
+
+        parse_str(parse_url($link, PHP_URL_QUERY), $query);
+        $legacyPath = URL::temporarySignedRoute('store.invitation.legacy', (int) $query['expires'], [
+            'email' => $query['email'], 'store' => $query['store'], 'token' => $query['token'], 'reset' => $query['reset'],
+        ], absolute: false);
+        $this->get($first->publicUrl($legacyPath))->assertOk()->assertSee('fi-panel-admin');
+
+        [$cookie, $customerSession] = $manager->inStore($first, function (): array {
+            $customer = User::factory()->create()->assignRole('Cliente');
+            session()->start();
+            session()->put(Auth::guard('web')->getName(), $customer->id);
+            session()->save();
+
+            return [config('session.cookie'), session()->getId()];
+        });
+        $this->withCookie($cookie, $customerSession);
+        $login = $first->publicUrl('/admin/login');
+        $this->get($login)->assertRedirect();
+        $this->get($link)->assertOk()->assertHeader('Referrer-Policy', 'no-referrer')
+            ->assertSee('Painel da loja '.$first->name)->assertSee('Redefinir senha')
+            ->assertSee('fi-panel-admin')->assertDontSee('fi-simple-layout-header')->assertDontSee('Voltar à loja');
+
+        $this->post($link, ['password' => 'curta'], ['Referer' => $first->publicUrl('/conta')])
+            ->assertRedirect($link);
+
         $password = ['password' => 'SenhaRedefinida-82', 'password_confirmation' => 'SenhaRedefinida-82'];
-        $this->post($link, $password)->assertRedirect($first->publicUrl('/admin/login'));
+        $response = $this->post($link, $password)->assertRedirect($login);
+        $this->withCookie($cookie, $response->getCookie($cookie)->getValue())
+            ->get($login)->assertOk()->assertSee('autocomplete="current-password"', false);
         $this->postJson($link, $password)->assertUnprocessable();
 
-        $this->assertTrue($manager->inStore($first, fn (): bool => Hash::check($password['password'], User::query()->sole()->password)));
+        $manager->inStore($first, function () use ($owner, $password, $customerSession): void {
+            $user = User::query()->where('email', $owner->email)->sole();
+            $this->assertTrue(Hash::check($password['password'], $user->password));
+            $this->assertFalse(DB::table('sessions')->where('id', $customerSession)->exists());
+        });
         $this->assertTrue($manager->inStore($second, fn (): bool => Hash::check($initialPassword, User::query()->sole()->password)));
     }
 

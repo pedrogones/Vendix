@@ -22,9 +22,13 @@
                             @else
                                 <p>A <strong>{{ $storeName }}</strong> foi criada no Vendix. Seu perfil de administrador já está disponível para você configurar a loja e gerenciar as vendas.</p>
                             @endif
-                            <p style="margin:24px 0">
-                                <a href="{{ $passwordUrl }}" style="display:inline-block;padding:12px 20px;border-radius:8px;background:#2f5d50;color:#fff;font-weight:bold;text-decoration:none">{{ $resetPassword ? 'Redefinir senha' : 'Definir senha' }}</a>
-                            </p>
+                            <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                                <tr>
+                                    <td align="center" style="padding:8px 0 10px;text-align:center">
+                                        <a href="{{ $passwordUrl }}" style="display:inline-block;padding:12px 20px;border-radius:8px;background:#2f5d50;color:#fff;font-weight:bold;text-decoration:none">{{ $resetPassword ? 'Redefinir senha' : 'Definir senha' }}</a>
+                                    </td>
+                                </tr>
+                            </table>
                             <p style="font-size:14px;color:#555e59">O link expira em {{ $expiresIn }} minutos.</p>
                             @unless ($resetPassword)
                                 <p style="font-size:14px">Já tem a senha desta loja? <a href="{{ $loginUrl }}" style="color:#2f5d50">Acesse o painel</a>.</p>
