@@ -9,13 +9,8 @@ final class OpenFoodFactsProductLookup
 {
     public function lookup(string $barcode): ?array
     {
-        return $this->lookupWithStatus($barcode)->product;
-    }
-
-    public function lookupWithStatus(string $barcode): CatalogLookupResult
-    {
         if (! Gtin::isValid($barcode)) {
-            return new CatalogLookupResult('GTIN inválido.');
+            return null;
         }
 
         try {
@@ -27,30 +22,26 @@ final class OpenFoodFactsProductLookup
                     'fields' => 'code,product_name_pt,product_name,brands,quantity',
                 ]);
         } catch (ConnectionException) {
-            return new CatalogLookupResult(CatalogLookupResult::UNAVAILABLE);
+            return null;
         }
 
-        if (! $response->ok()) {
-            return CatalogLookupResult::fromHttpError($response->status());
-        }
-
-        if ($response->json('status') !== 'success' || $response->json('product.code') !== $barcode) {
-            return new CatalogLookupResult(CatalogLookupResult::NOT_FOUND);
+        if (! $response->ok() || $response->json('status') !== 'success' || $response->json('product.code') !== $barcode) {
+            return null;
         }
 
         $name = $this->text($response->json('product.product_name_pt'))
             ?? $this->text($response->json('product.product_name'));
 
         if ($name === null) {
-            return new CatalogLookupResult(CatalogLookupResult::NOT_FOUND);
+            return null;
         }
 
-        return new CatalogLookupResult('Produto encontrado.', [
+        return [
             'name' => $name,
             'brand' => $this->text($response->json('product.brands')),
             'quantity' => $this->text($response->json('product.quantity')),
             'url' => 'https://br.openfoodfacts.org/product/'.$barcode,
-        ]);
+        ];
     }
 
     private function text(mixed $value): ?string

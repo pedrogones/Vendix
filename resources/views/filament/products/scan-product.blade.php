@@ -280,20 +280,6 @@
 
     {{ $productReference }}
 
-    @if ($lookupAttempts)
-        <div style="overflow-wrap: anywhere">
-            <h3 class="text-sm font-medium">Fontes consultadas</h3>
-            <dl class="mt-1 space-y-1 text-sm">
-                @foreach ($lookupAttempts as $source => $status)
-                    <div>
-                        <dt class="inline font-medium">{{ $source }}</dt>
-                        <dd class="inline">· {{ $status }}</dd>
-                    </div>
-                @endforeach
-            </dl>
-        </div>
-    @endif
-
     @if ($canRegisterScannedProduct)
         <div class="qr-register">
             <x-filament::button type="button" wire:click="registerScannedProduct" wire:loading.attr="disabled" x-bind:disabled="overlay">

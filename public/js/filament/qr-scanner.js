@@ -70,7 +70,7 @@
                     return;
                 }
 
-                this.setUi('danger', message || 'Produto não encontrado.');
+                this.setUi('primary', message || 'Produto não encontrado.');
                 this.tab = 'manual';
             },
 

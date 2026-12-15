@@ -82,15 +82,13 @@ class GeminiProductLookupTest extends TestCase
             ->mountAction('scan')
             ->dispatch('barcodeScanned', code: self::BARCODE)
             ->assertSet('geminiLookup', null)
-            ->assertDispatched('qr:result', found: false, message: 'Nenhuma fonte externa retornou um resultado para este GTIN.');
+            ->assertActionMounted('scan')
+            ->assertDispatched('qr:result', found: false, message: 'Produto não encontrado.');
 
         $modal = $scanner->getMountedActionModalHtml();
         $this->assertStringContainsString('Cadastrar manualmente', $modal);
-        $this->assertStringContainsString('Cosmos / Bluesoft', $modal);
-        $this->assertStringContainsString('Consulta indisponível no momento.', $modal);
-        $this->assertStringContainsString('Open Food Facts', $modal);
-        $this->assertStringContainsString('Sem correspondência para este GTIN.', $modal);
-        $this->assertStringContainsString('O Gemini limitou a consulta. Confira a cota e o faturamento do projeto.', $modal);
+        $this->assertStringNotContainsString('Fontes consultadas', $modal);
+        $this->assertStringNotContainsString('O Gemini limitou a consulta', $modal);
 
         $scanner
             ->call('registerScannedProduct')
