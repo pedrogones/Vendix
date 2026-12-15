@@ -4,6 +4,8 @@ namespace App\Providers;
 
 use App\Services\Ai\GeminiCredentials;
 use Carbon\Carbon;
+use Filament\Support\Facades\FilamentView;
+use Filament\View\PanelsRenderHook;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -26,6 +28,8 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Carbon::setLocale('pt_BR');
+
+        FilamentView::registerRenderHook(PanelsRenderHook::HEAD_START, fn () => view('filament.sidebar-state'));
 
         RateLimiter::for('chatbot', function (Request $request) {
             $key = $request->session()->getId() ?: $request->ip();

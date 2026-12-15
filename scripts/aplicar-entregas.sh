@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Aplica no servidor as entregas já mergeadas (migrations + seeds aditivos + cache).
-# Pré-requisito: código atualizado (git pull / deploy) nesta máquina.
+# Rode após atualizar o código e instalar as versões do composer.lock.
 #
 # Uso (raiz do Vendix):
 #   bash scripts/aplicar-entregas.sh
@@ -24,11 +24,12 @@ for arg in "$@"; do
 Uso: bash scripts/aplicar-entregas.sh [--tenancy] [--with-build] [--dry-run]
 
 Passos atuais:
-  1. php artisan migrate --force
-  2. Aplicar permissões aditivas de vendas e estoque, caixa, pedidos do chat,
+  1. Conferir a instalação e publicar os assets do Filament.
+  2. php artisan migrate --force
+  3. Aplicar permissões aditivas de vendas e estoque, caixa, pedidos do chat,
      entregas e Operador.
-  3. php artisan optimize:clear
-  4. (opcional --with-build) npm ci && npm run build
+  4. php artisan optimize:clear
+  5. (opcional --with-build) npm ci && npm run build
 
 Com --tenancy, migrations e permissões são aplicadas à central e aos bancos
 das lojas pelos comandos próprios do Motor Central Vendix.
@@ -58,13 +59,19 @@ echo "==> Entregas Vendix — pós-deploy"
 echo "    raiz: $ROOT"
 echo
 
+MODE=standalone
 if [[ "$TENANCY" -eq 1 ]]; then
-  run php artisan vendix:deployment-check central
+  MODE=central
+fi
+
+run php artisan vendix:deployment-check "$MODE"
+run php artisan filament:assets
+
+if [[ "$TENANCY" -eq 1 ]]; then
   run php artisan vendix:central-migrate --force
   run php artisan vendix:migrate-stores --force
   run php artisan optimize:clear --except=cache
 else
-  run php artisan vendix:deployment-check standalone
   run php artisan migrate --force
   for seeder in SalesStockPermissionsSeeder CashRegisterPermissionsSeeder ChatOrdersPermissionsSeeder DeliveryPermissionsSeeder OperatorPermissionsSeeder; do
     run php artisan db:seed "--class=$seeder" --force

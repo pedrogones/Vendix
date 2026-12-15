@@ -34,10 +34,17 @@ Confira o login, os saldos de estoque, os pedidos, as vendas e os comprovantes n
 
 ## Atualizações
 
-    bash scripts/aplicar-entregas.sh --tenancy --dry-run
-    bash scripts/aplicar-entregas.sh --tenancy
+Em um checkout de produção cuja `main` acompanha `origin/main`, atualize o código e instale as versões fixadas no `composer.lock`.
 
-O script aplica o esquema da central e depois atualiza lojas ativas e suspensas. Ele preserva os bloqueios do cache da central e sinaliza a reinicialização dos workers. Mantenha a fila sob um gerenciador de processos que relance o worker. Para atualizar uma loja específica, use php artisan vendix:migrate-stores --store=loja-original --force. O modo VENDIX_TENANCY=false mantém a operação de loja única durante a preparação.
+```sh
+git pull --ff-only origin main &&
+composer install --no-dev --optimize-autoloader &&
+bash scripts/aplicar-entregas.sh --tenancy
+```
+
+Se o Git acusar divergência, use `git fetch origin` e `git log --left-right --oneline HEAD...origin/main` para identificar os commits exclusivos. Use `git diff --name-only --diff-filter=U` para saber se há arquivos com conflito em uma fusão em andamento. Preserve os commits locais, as configurações da hospedagem e o diretório `storage` ao alinhar o checkout de produção com a `main`. Use `composer update` no desenvolvimento quando for necessário atualizar as dependências e versionar o novo lock.
+
+O pós-deploy confere as versões do Filament e do Livewire e republica os assets do painel antes das migrations. O script aplica o esquema da Central e depois atualiza lojas ativas e suspensas. Ele preserva os bloqueios do cache da Central e sinaliza a reinicialização dos workers. Mantenha a fila sob um gerenciador de processos que relance o worker. Para atualizar uma loja específica, use `php artisan vendix:migrate-stores --store=loja-original --force`. O modo `VENDIX_TENANCY=false` mantém a operação de loja única durante a preparação. Use `--dry-run` no script para listar os comandos.
 
 ## Validação isolada
 
